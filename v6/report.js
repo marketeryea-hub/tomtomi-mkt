@@ -143,7 +143,7 @@
     var cad = C.adsTotal(C.adsDaily(data, M.from, M.to)), pad = C.adsTotal(C.adsDaily(data, M.prev.from, M.prev.to));
     L.push('🗓️ *톰토미 먼슬리 리포트 — ' + M.y + '년 ' + M.m + '월*');
     var pmn = +M.prev.from.slice(5, 7) + '월';
-    L.push('(괄호 안 증감은 ' + M.prev.from.slice(0, 4) + '년 ' + pmn + ' 대비)');
+    L.push('(비교데이터: ' + M.prev.from.slice(0, 4) + '년 ' + pmn + ')');
     L.push('');
     L.push('*💰 매출*');
     L.push('▸ 실매출 ' + won(s.total) + ' (' + chg(s.total, p.total) + ')');
