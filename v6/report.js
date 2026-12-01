@@ -142,7 +142,8 @@
     var M = lastMonth(data.last), s = C.summary(data, M.from, M.to), p = C.summary(data, M.prev.from, M.prev.to), L = [];
     var cad = C.adsTotal(C.adsDaily(data, M.from, M.to)), pad = C.adsTotal(C.adsDaily(data, M.prev.from, M.prev.to));
     L.push('🗓️ *톰토미 먼슬리 리포트 — ' + M.y + '년 ' + M.m + '월*');
-    L.push('(전월: ' + M.prev.from.slice(0, 4) + '년 ' + +M.prev.from.slice(5, 7) + '월)');
+    var pmn = +M.prev.from.slice(5, 7) + '월';
+    L.push('(괄호 안 증감은 ' + M.prev.from.slice(0, 4) + '년 ' + pmn + ' 대비)');
     L.push('');
     L.push('*💰 매출*');
     L.push('▸ 실매출 ' + won(s.total) + ' (' + chg(s.total, p.total) + ')');
@@ -156,10 +157,10 @@
     L.push('  ↳ 네이버 SA ' + won(s.adSa) + ' / 애드부스트 ' + won(s.adBoost) + ' / 메타 ' + won(s.adMeta) + ' / 쿠팡애즈 ' + won(s.coupAdCost));
     L.push('');
     L.push('*📊 마케팅 지표*');
-    L.push('▸ 네이버 SA ROAS ' + roas(cad.saCost, cad.saRev) + ' (전월 ' + roas(pad.saCost, pad.saRev) + ')');
-    L.push('▸ 톰토미스토어 ROAS ' + roas(s.adStore, s.naverNet) + ' (전월 ' + roas(p.adStore, p.naverNet) + ')');
-    L.push('▸ 쿠팡애즈 ROAS ' + roas(s.coupAdCost, s.coupAdRev) + ' (전월 ' + roas(p.coupAdCost, p.coupAdRev) + ', 참고용)');
-    L.push('▸ 메타 CTR ' + (s.metaCtr === null ? '—' : (s.metaCtr * 100).toFixed(2) + '%') + ' (전월 ' + (p.metaCtr === null ? '—' : (p.metaCtr * 100).toFixed(2) + '%') + ')');
+    L.push('▸ 네이버 SA ROAS ' + roas(cad.saCost, cad.saRev) + ' (' + pmn + ' ' + roas(pad.saCost, pad.saRev) + ')');
+    L.push('▸ 톰토미스토어 ROAS ' + roas(s.adStore, s.naverNet) + ' (' + pmn + ' ' + roas(p.adStore, p.naverNet) + ')');
+    L.push('▸ 쿠팡애즈 ROAS ' + roas(s.coupAdCost, s.coupAdRev) + ' (' + pmn + ' ' + roas(p.coupAdCost, p.coupAdRev) + ', 참고용)');
+    L.push('▸ 메타 CTR ' + (s.metaCtr === null ? '—' : (s.metaCtr * 100).toFixed(2) + '%') + ' (' + pmn + ' ' + (p.metaCtr === null ? '—' : (p.metaCtr * 100).toFixed(2) + '%') + ')');
     var top = topItems(data, M.from, M.to, 5);
     if (top.length) {
       L.push('');
