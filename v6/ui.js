@@ -254,7 +254,8 @@
     else h += st('옵션 매핑', '매핑표 없음', false);
     h += st('주문 데이터', hl.orders.toLocaleString('ko-KR') + '건', hl.orders > 0);
     h += st('광고 마지막 날짜', 'SA ' + mdot(hl.lastSa) + ' / 메타 ' + mdot(hl.lastMeta), true);
-    h += '<a class="more" href="index.html">파일 올리기와 데이터 관리 (v5에서 열림)</a></section>';
+    if (!isViewer()) h += '<button type="button" class="more lnk" data-act="view" data-key="data">파일 올리기와 데이터 관리로 가기</button>';
+    h += '</section>';
     h += '</div>';
     return h;
   }
@@ -2274,15 +2275,15 @@
    * [매핑표 받기] → 엑셀에서 "확정 SKU코드" 칸만 채우기 → [매핑표 올리기] → 바뀌는 줄 확인 → 저장.
    * v5는 올린 파일로 통째 교체했지만 v6는 합친다(파일에 없는 줄은 그대로). 저장 위치는 v5와 같은 skuMap 채널의 'map' 줄.
    */
-  var MP = { plan: null, msg: '', err: '', saving: false };
+  var MP = { plan: null, msg: '', err: '', saving: false, ed: null, edErr: '', open: false, q: '', delAsk: '' };
   function mapCardHtml() {
     var un = DATA.skuMap.length ? C.skuUnmappedList(DATA) : [], h = '';
-    h += '<section class="card" aria-label="옵션 매핑표"><div class="card-h"><h2>옵션 매핑표</h2><span class="hint">네이버 주문의 옵션을 품목코드(SKU)로 바꾸는 표입니다. 새 옵션이 생겼을 때만 고치면 됩니다</span></div>';
+    h += '<section class="card" id="mpcard" aria-label="옵션 매핑표"><div class="card-h"><h2>옵션 매핑표</h2><span class="hint">네이버 주문의 옵션을 품목코드(SKU)로 바꾸는 표입니다. 새 옵션이 생겼을 때만 고치면 됩니다</span></div>';
     h += '<div class="li"><span>지금 매핑</span><b class="num">' + n0(DATA.skuMap.length) + '줄</b></div><div class="li"><span>매핑표에 없는 옵션</span><b class="num">' + (un.length ? '<span class="warn">' + un.length + '종</span>' : '없음') + '</b></div>';
-    if (un.length) h += '<p class="note">없는 옵션 (판매 수량 많은 순): ' + un.slice(0, 5).map(function (u) { return esc(u.prodId + ' ' + u.val) + ' (' + n0(u.qty) + '개)'; }).join(', ') + (un.length > 5 ? ' 외 ' + (un.length - 5) + '종' : '') + '. 이 옵션의 판매는 "품목 미지정"으로 잡힙니다.</p>';
-    h += '<div class="aipick" style="margin-top:14px"><button type="button" class="chip" data-act="mptpl">매핑표 받기 (엑셀)</button><label class="chip filebtn">매핑표 올리기<input type="file" accept=".xlsx,.xls" data-act="mpxls" hidden></label></div>';
+    h += '<div class="aipick" style="margin-top:14px"><button type="button" class="chip" data-act="mptpl">매핑표 받기 (엑셀)</button><label class="chip filebtn">매핑표 올리기<input type="file" accept=".xlsx,.xls" data-act="mpxls" hidden></label><span class="zero">한꺼번에 많이 고칠 때는 엑셀, 몇 줄만 고칠 때는 아래에서 바로</span></div>';
     if (MP.msg) h += '<p class="note"><b>' + esc(MP.msg) + '</b></p>';
     if (MP.err) h += '<p class="note"><b class="warn">' + esc(MP.err) + '</b></p>';
+    h += mpEditHtml(un);
     if (MP.plan) {
       var st = MP.plan.merged.stat, P = MP.plan.P, ch = st.added + st.changed;
       h += '<div class="plan"><p><b>' + esc(MP.plan.name) + '</b></p><p><b>새로 추가 ' + st.added + '줄, SKU코드가 바뀌는 줄 ' + st.changed + '줄</b>, 같은 값 ' + st.same + '줄, 파일에 없어서 그대로 두는 줄 ' + st.kept + '줄</p>';
@@ -2325,6 +2326,115 @@
       MP.msg = '매핑표를 저장했습니다 (전체 ' + pl.merged.rows.length + '줄, 추가 ' + pl.merged.stat.added + ', 변경 ' + pl.merged.stat.changed + ')' + (needBk ? '. 저장 전에 백업 파일을 받았습니다.' : '.'); MP.plan = null;
       return reloadData();
     }).catch(function (e) { MP.err = '저장하지 못했습니다. ' + (e && e.message); }).then(function () { MP.saving = false; render(); });
+  }
+  /* ───────── 옵션 매핑 바로 고치기 (엑셀 없이) ─────────
+   * 새 옵션 채우기, 기존 줄 고치기, 줄 지우기. 저장은 엑셀 올리기와 같은 skuMap 'map' 줄에 전체 목록을 다시 쓴다
+   * (고친 한 줄만 바뀌고 나머지 줄은 그대로). 그날 첫 저장이면 먼저 백업을 받는다.
+   * 품목 후보: 품목 목록(원가표, 기본 품목, 기존 매핑, 기타몰) 전체. 쿠팡 전용 묶음 코드(CP:)는 뺀다.
+   */
+  function mpCands() { return itemOrder().filter(function (c) { return c.indexOf('CP:') !== 0; }); }
+  function mpName(c) { var m = C.itemMaster(DATA)[c]; return m && m.name ? m.name : ''; }
+  function mpLabel(c) { return (C.isNoErp(c) ? '코드 없음' : c) + ' ' + mpName(c); }
+  function mpPartsText(parts) { return (parts || []).map(function (x) { return esc(mpLabel(x.c).trim()) + (x.q > 1 ? ' <b>×' + x.q + '</b>' : ''); }).join(' + '); }
+  function mpRefresh() { var el = document.getElementById('mpcard'); if (el) el.outerHTML = mapCardHtml(); else render(); }
+  function mpSug() {
+    var q = (MP.ed && MP.ed.sq || '').trim().toLowerCase(); if (!q) return '';
+    var words = q.split(/\s+/), have = {}; MP.ed.parts.forEach(function (x) { have[x.c] = 1; });
+    var hits = mpCands().filter(function (c) { if (have[c]) return false; var t = (c + ' ' + mpName(c)).toLowerCase(); return words.every(function (w) { return t.indexOf(w) >= 0; }); }).slice(0, 8);
+    if (!hits.length) return '<div class="aisug-none">검색 결과가 없습니다</div>';
+    return hits.map(function (c, i) { return '<button type="button" role="option" class="aisug-i' + (i === 0 ? ' first' : '') + '" data-act="mppick" data-key="' + esc(c) + '"><span>' + esc(mpLabel(c)) + '</span><small>추가</small></button>'; }).join('');
+  }
+  function mpFormHtml(nc) {
+    var e = MP.ed, h = '<tr class="iaform"><td colspan="' + nc + '"><b class="plh">' + (e.isNew ? '새 옵션 채우기' : '매핑 고치기') + '<small>' + esc(e.prodId + ' / ' + e.val) + '</small></b>';
+    h += '<p class="note">이 옵션 1개가 팔리면 어떤 품목이 몇 개 나가는지 넣어 주세요. 세트 상품은 품목을 여러 개 넣으면 됩니다.</p>';
+    if (e.parts.length) {
+      h += '<div class="mpparts">';
+      e.parts.forEach(function (x, i) { h += '<div class="mppart"><span>' + esc(mpLabel(x.c)) + '</span><label>수량 <input type="number" min="1" step="1" inputmode="numeric" data-mpq="' + i + '" value="' + x.q + '" aria-label="' + esc(mpLabel(x.c)) + ' 수량"></label><button type="button" class="chip" data-act="mpprm" data-key="' + i + '">빼기</button></div>'; });
+      h += '</div>';
+    } else h += '<p class="zero">아직 넣은 품목이 없습니다.</p>';
+    h += '<div class="aibox mpsearch"><input type="search" data-act="mpsq" value="' + esc(e.sq || '') + '" placeholder="' + (e.parts.length ? '+ 품목 추가: ' : '') + '품목코드나 품목명으로 검색 (예: 사운드, SOMD-0018)" autocomplete="off" aria-controls="mpsug"><div id="mpsug" class="aisug" role="listbox"' + ((e.sq || '').trim() ? '' : ' hidden') + '>' + mpSug() + '</div></div>';
+    if (MP.edErr) h += '<p class="note"><b class="warn">' + esc(MP.edErr) + '</b></p>';
+    h += '<div class="plan-f"><span>' + (backupDay() !== today() ? '저장 전에 백업 파일을 자동으로 받습니다' : '') + '</span><button type="button" class="chip" data-act="mpedno">취소</button><button type="button" class="btn" data-act="mpedsave"' + (MP.saving || !e.parts.length ? ' disabled' : '') + '>' + (MP.saving ? '저장 중…' : '저장') + '</button></div>';
+    return h + '</td></tr>';
+  }
+  function mpEditHtml(un) {
+    var h = '';
+    if (un.length) {
+      h += '<b class="plh">새 옵션 채우기<small>매핑표에 없는 옵션 ' + un.length + '종 (판매 수량 많은 순). 이 옵션의 판매는 지금 "품목 미지정"으로 잡힙니다</small></b>';
+      h += '<div class="scroll"><table class="tbl wrap"><thead><tr><th scope="col">상품번호</th><th scope="col">상품명</th><th scope="col">옵션 원문</th><th scope="col" class="r">판매 수량</th><th scope="col">최근 주문</th><th scope="col" class="r">관리</th></tr></thead><tbody>';
+      un.forEach(function (u) {
+        var on = MP.ed && MP.ed.k === u.k;
+        h += '<tr' + (on ? ' class="on"' : '') + '><td class="num">' + esc(u.prodId) + '</td><td>' + esc(u.name) + '</td><td>' + esc(u.raw) + '</td><td class="r num">' + n0(u.qty) + '</td><td class="num">' + dot(u.last) + '</td><td class="r pact"><button type="button" class="chip" data-act="mpnew" data-key="' + esc(u.k) + '">SKU 채우기</button></td></tr>';
+        if (on) h += mpFormHtml(6);
+      });
+      h += '</tbody></table></div>';
+    }
+    if (!DATA.skuMap.length) return h;
+    h += '<div class="aipick" style="margin-top:14px"><button type="button" class="chip" data-act="mpopen" aria-expanded="' + !!MP.open + '">' + (MP.open ? '기존 매핑 접기' : '기존 매핑 ' + n0(DATA.skuMap.length) + '줄 보기, 고치기') + '</button>';
+    if (MP.open) h += '<div class="aibox"><input type="search" data-act="mpq" value="' + esc(MP.q || '') + '" placeholder="상품명, 옵션, SKU코드로 찾기" autocomplete="off" aria-label="기존 매핑 찾기"></div>';
+    h += '</div>';
+    if (MP.open) h += '<div id="mptbl">' + mpTableHtml() + '</div>';
+    return h;
+  }
+  function mpList() {
+    var q = (MP.q || '').trim().toLowerCase(), words = q ? q.split(/\s+/) : [];
+    return DATA.skuMap.filter(function (r) {
+      if (!words.length) return true;
+      var t = [r.prodId, r.pname, r.val, C.skuCodeText(r), (r.names || []).join(' '), (r.codes || []).map(function (c) { return mpName(c.c); }).join(' ')].join(' ').toLowerCase();
+      return words.every(function (w) { return t.indexOf(w) >= 0; });
+    });
+  }
+  function mpTableHtml() {
+    var list = mpList(), pg = pageOf(list, 10, 'mpage'), st = C.skuMapStats(DATA), nc = 5, h = '';
+    h += '<div class="scroll"><table class="tbl wrap"><thead><tr><th scope="col">상품번호</th><th scope="col">상품명 / 옵션</th><th scope="col">품목 (SKU)</th><th scope="col" class="r">2년 판매</th><th scope="col" class="r">관리</th></tr></thead><tbody>';
+    if (!list.length) h += '<tr><td colspan="' + nc + '" class="none">검색 결과가 없습니다.</td></tr>';
+    pg.rows.forEach(function (r) {
+      var x = st[r.k] || { q: 0 }, on = MP.ed && MP.ed.k === r.k;
+      h += '<tr' + (on ? ' class="on"' : '') + '><td class="num">' + esc(r.prodId) + '</td><td>' + (r.pname ? esc(r.pname) + '<small class="iasub">' : '<small class="iasub">') + esc(r.val) + '</small></td><td>' + (r.codes && r.codes.length ? mpPartsText(r.codes.map(function (c) { return { c: c.c, q: c.q || 1 }; })) : '<span class="zero">-</span>') + '</td><td class="r num">' + n0(x.q) + '</td>';
+      h += '<td class="r pact">' + (MP.delAsk === r.k ? '<button type="button" class="chip danger" data-act="mpdel" data-key="' + esc(r.k) + '">정말 지우기</button><button type="button" class="chip" data-act="mpdelno">취소</button>'
+        : '<button type="button" class="chip" data-act="mpedit" data-key="' + esc(r.k) + '">고치기</button><button type="button" class="chip" data-act="mpdelask" data-key="' + esc(r.k) + '">지우기</button>') + '</td></tr>';
+      if (MP.delAsk === r.k) h += '<tr class="iaform"><td colspan="' + nc + '"><p class="note"><b class="warn">이 줄을 지우면 이 옵션의 판매(' + n0(x.q) + '개)가 다시 "품목 미지정"으로 잡힙니다.</b> 잘못 지우면 위의 [새 옵션 채우기]에 다시 나타나니 거기서 다시 채우면 됩니다.</p></td></tr>';
+      if (on) h += mpFormHtml(nc);
+    });
+    h += '</tbody></table></div>' + pagerHtml(pg, list);
+    return h;
+  }
+  function mpStart(k, isNew) {
+    MP.edErr = ''; MP.delAsk = ''; MP.msg = ''; MP.err = '';
+    if (isNew) {
+      var u = C.skuUnmappedList(DATA).filter(function (x) { return x.k === k; })[0]; if (!u) return;
+      MP.ed = { k: k, isNew: true, prodId: u.prodId, val: u.val, pname: u.name, parts: [], sq: '' };
+    } else {
+      var r = DATA.skuMap.filter(function (x) { return x.k === k; })[0]; if (!r) return;
+      MP.ed = { k: k, isNew: false, prodId: r.prodId, val: r.val, pname: r.pname || '', parts: (r.codes || []).map(function (c) { return { c: c.c, q: c.q || 1 }; }), sq: '' };
+    }
+  }
+  function mpWrite(rows, msg) {
+    if (MP.saving) return;
+    var needBk = backupDay() !== today();
+    MP.saving = true; MP.err = ''; mpRefresh();
+    (needBk ? downloadBackup('매핑표 저장 전 자동 백업') : Promise.resolve()).then(function () { return root.TTData.saveRows([{ channel: 'skuMap', date: 'map', data: rows }]); }).then(function () {
+      MP.msg = msg + (needBk ? ' 저장 전에 백업 파일을 받았습니다.' : ''); MP.ed = null; MP.delAsk = '';
+      return reloadData();
+    }).catch(function (e) { MP.err = '저장하지 못했습니다. ' + (e && e.message); }).then(function () { MP.saving = false; render(); });
+  }
+  function mpEdSave() {
+    var e = MP.ed; if (!e || MP.saving) return;
+    var cand = {}; mpCands().forEach(function (c) { cand[c] = 1; });
+    var bad = e.parts.filter(function (x) { return !cand[x.c]; });
+    if (!e.parts.length) { MP.edErr = '품목을 하나 이상 넣어 주세요.'; mpRefresh(); return; }
+    if (bad.length) { MP.edErr = '품목 목록에 없는 코드라 저장하지 않았습니다: ' + bad.map(function (x) { return x.c; }).join(', '); mpRefresh(); return; }
+    if (e.parts.some(function (x) { return !(x.q >= 1 && Math.floor(x.q) === x.q); })) { MP.edErr = '수량은 1 이상의 정수로 넣어 주세요.'; mpRefresh(); return; }
+    var codes = e.parts.map(function (x) { return { c: x.c, q: x.q }; }), names = e.parts.map(function (x) { return mpName(x.c); });
+    if (names.some(function (n) { return !n; })) names = [];
+    var rows, prev = DATA.skuMap.filter(function (r) { return r.k === e.k; })[0];
+    if (prev) rows = DATA.skuMap.map(function (r) { return r.k === e.k ? Object.assign({}, r, { codes: codes, names: names }) : r; });
+    else rows = DATA.skuMap.concat([{ k: e.k, prodId: e.prodId, val: e.val, typ: '', pname: e.pname, codes: codes, names: names, note: '대시보드에서 직접 입력 ' + today() }]);
+    mpWrite(rows, (prev ? '고쳤습니다' : '새 옵션을 채웠습니다') + ': ' + e.prodId + ' ' + e.val + ' → ' + C.skuCodeText({ codes: codes }) + '.');
+  }
+  function mpDel(k) {
+    var r = DATA.skuMap.filter(function (x) { return x.k === k; })[0]; if (!r) return;
+    mpWrite(DATA.skuMap.filter(function (x) { return x.k !== k; }), '지웠습니다: ' + r.prodId + ' ' + r.val + ' (' + C.skuCodeText(r) + ').');
   }
   /* ───────── 슬랙 웹훅 주소 등록 (슬랙 리포트 안, v5에서 옮김) ───────── */
   var WH = { state: 'idle', url: '', msg: '', err: '', saving: false };
@@ -3052,7 +3162,7 @@
   /* ───────── 로그인한 사람, 역할 (editor 마스터 / viewer 열람용) ───────── */
   function me() { return root.TTAuth && root.TTAuth.user ? root.TTAuth.user() : null; }
   function isViewer() { var u = me(); return !!u && u.role !== 'editor'; }
-  var VIEWER_BLOCK = { pnew: 1, pedit: 1, psave: 1, pdel: 1, pdelask: 1, prowdel: 1, prowdelask: 1, plpromo: 1, edit: 1, edup: 1, eddown: 1, edhide: 1, edcols: 1, edreset: 1, mnup: 1, mndown: 1, mnhide: 1, kksave: 1, stsave: 1, upsave: 1 };
+  var VIEWER_BLOCK = { pnew: 1, pedit: 1, psave: 1, pdel: 1, pdelask: 1, prowdel: 1, prowdelask: 1, plpromo: 1, edit: 1, edup: 1, eddown: 1, edhide: 1, edcols: 1, edreset: 1, mnup: 1, mndown: 1, mnhide: 1, kksave: 1, stsave: 1, upsave: 1, mpnew: 1, mpedit: 1, mpedsave: 1, mppick: 1, mpdel: 1, mpdelask: 1, mpsave: 1 };
   function whoHtml() {
     var u = me(); if (!u) return '';
     return '<div class="whoami"><span>' + (u.role === 'editor' ? '마스터' : '열람용') + ' 계정</span><b>' + esc(u.email) + '</b><button type="button" class="chip" data-act="logout">로그아웃</button></div>';
@@ -3145,6 +3255,15 @@
     if (act === 'mptpl') { mapTemplate(); return; }
     if (act === 'mpno') { MP.plan = null; render(); return; }
     if (act === 'mpsave') { mapSave(); return; }
+    if (act === 'mpnew' || act === 'mpedit') { mpStart(key, act === 'mpnew'); mpRefresh(); var ms = document.querySelector('#mpcard input[data-act="mpsq"]'); if (ms) ms.focus(); return; }
+    if (act === 'mpedno') { MP.ed = null; MP.edErr = ''; mpRefresh(); return; }
+    if (act === 'mppick') { if (MP.ed) { MP.ed.parts.push({ c: key, q: 1 }); MP.ed.sq = ''; MP.edErr = ''; } mpRefresh(); var mq = document.querySelector('#mpcard input[data-act="mpsq"]'); if (mq) mq.focus(); return; }
+    if (act === 'mpprm') { if (MP.ed) MP.ed.parts.splice(+key, 1); mpRefresh(); return; }
+    if (act === 'mpedsave') { mpEdSave(); return; }
+    if (act === 'mpopen') { MP.open = !MP.open; mpRefresh(); return; }
+    if (act === 'mpdelask') { MP.delAsk = key; MP.ed = null; mpRefresh(); return; }
+    if (act === 'mpdelno') { MP.delAsk = ''; mpRefresh(); return; }
+    if (act === 'mpdel') { mpDel(key); return; }
     if (act === 'whsave') { hookSave(); return; }
     if (act === 'wfsave') { var wi = document.getElementById('wfurl'); fbHookSave(wi ? wi.value.trim() : ''); return; }
     if (act === 'wfoff') { fbHookSave(''); return; }
@@ -3262,6 +3381,7 @@
     var act = el.getAttribute('data-act'), v = el.value;
     if (act === 'aiq' || act === 'pq' || act === 'plq' || act === 'iaq' || act === 'spq') return;
     if (act === 'psize') { S.psize = PSIZES.indexOf(+v) >= 0 ? +v : 10; PFIELDS.forEach(function (f) { S[f] = 0; }); save(); render(); return; } // 검색칸에서 포커스가 빠질 때 목록을 다시 그리면 누르던 결과가 사라져 클릭이 무시된다
+    if (act === 'mpsq' || act === 'mpq') return; // 매핑 검색칸도 input 이벤트로만 받는다 (포커스가 빠질 때 다시 그리면 누르던 후보가 사라진다)
     if (act === 'q') return; // 검색어는 input 이벤트로만 받는다 (다시 그릴 때 옛 검색칸의 change가 지운 검색어를 되살리지 않게)
     if (act === 'upfiles') { onUpload(el.files); el.value = ''; return; }
     if (act === 'edcol') {
@@ -3305,6 +3425,9 @@
     if (el.matches('[data-sp]')) { if (SP.form) { SP.form[el.getAttribute('data-sp')] = el.value; var sm = document.getElementById('spmsg'); if (sm) sm.hidden = true; SP.err = ''; } return; }
     if (el.matches('input[data-act="spq"]')) { SP.q = el.value; S.spage = 0; SP.edit = ''; SP.form = SP.form && !SP.form.id ? SP.form : null; SP.hist = ''; var st = document.getElementById('sptbl'); if (st) st.innerHTML = spTableHtml(); return; }
     if (el.matches('[data-ia]')) { if (IA.form) { IA.form[el.getAttribute('data-ia')] = el.value; var im = document.getElementById('iamsg'); if (im) im.hidden = true; IA.err = ''; } return; }
+    if (el.matches('input[data-act="mpsq"]')) { if (MP.ed) { MP.ed.sq = el.value; var mg = document.getElementById('mpsug'); if (mg) { mg.innerHTML = mpSug(); mg.hidden = !el.value.trim(); } } return; }
+    if (el.matches('[data-mpq]')) { if (MP.ed) { var pi = MP.ed.parts[+el.getAttribute('data-mpq')]; if (pi) pi.q = +el.value; } return; }
+    if (el.matches('input[data-act="mpq"]')) { MP.q = el.value; S.mpage = 0; MP.ed = null; MP.delAsk = ''; var mt = document.getElementById('mptbl'); if (mt) mt.innerHTML = mpTableHtml(); return; }
     if (el.matches('input[data-act="iaq"]')) { IA.q = el.value; S.ipage = 0; IA.edit = ''; IA.form = null; IA.hist = ''; var it = document.getElementById('iatbl'); if (it) it.innerHTML = iaTableHtml(); return; }
     if (el.matches('[data-pl]')) { if (el.tagName === 'INPUT' && el.type === 'text') { PL[el.getAttribute('data-pl')] = el.value; var po = document.getElementById('plout'); if (po) po.innerHTML = planOutHtml(); } return; }
     if (el.matches('input[data-act="plq"]')) { PL.q = el.value; var pls = document.getElementById('plsug'); if (pls) { pls.innerHTML = planSuggest(); pls.hidden = !PL.q.trim(); } return; }
@@ -3348,11 +3471,11 @@
         else if (ev.key === 'ArrowDown') { var f0 = document.querySelector('#psug0 .aisug-i'); if (f0) { ev.preventDefault(); f0.focus(); } }
         return;
       }
-      if (!el.matches || !el.matches('input[data-act="aiq"], input[data-act="pq"], input[data-act="plq"]')) return;
+      if (!el.matches || !el.matches('input[data-act="aiq"], input[data-act="pq"], input[data-act="plq"], input[data-act="mpsq"]')) return;
       if (ev.isComposing) return; // 한글 조합 중의 Enter는 글자 확정용
-      var ba = el.getAttribute('data-act'), box = ba === 'pq' ? '#psug' : ba === 'plq' ? '#plsug' : '#aisug';
+      var ba = el.getAttribute('data-act'), box = ba === 'pq' ? '#psug' : ba === 'plq' ? '#plsug' : ba === 'mpsq' ? '#mpsug' : '#aisug';
       if (ev.key === 'Enter') { ev.preventDefault(); var f = document.querySelector(box + ' .aisug-i'); if (f) f.click(); }
-      else if (ev.key === 'Escape') { if (box === '#psug') PR.q = ''; else if (box === '#plsug') PL.q = ''; else S.aiq = ''; el.value = ''; var sg = document.querySelector(box); if (sg) sg.hidden = true; }
+      else if (ev.key === 'Escape') { if (box === '#psug') PR.q = ''; else if (box === '#plsug') PL.q = ''; else if (box === '#mpsug') { if (MP.ed) MP.ed.sq = ''; } else S.aiq = ''; el.value = ''; var sg = document.querySelector(box); if (sg) sg.hidden = true; }
       else if (ev.key === 'ArrowDown') { var b = document.querySelector(box + ' .aisug-i'); if (b) { ev.preventDefault(); b.focus(); } }
     });
     // 파일 끌어다 놓기: 데이터 관리(여러 파일), 기타몰 매출, 소모품/비품, 상품 관리(엑셀 1개). 화면 아무 데나 놓아도 그 화면의 올리기로 간다
