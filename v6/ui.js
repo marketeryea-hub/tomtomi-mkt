@@ -2816,8 +2816,8 @@
    * 데일리는 위의 조회 기간과 비교 기간을 쓰고, 위클리와 먼슬리는 데이터 기준일까지 끝난 한 주, 한 달을 쓴다.
    * 문구는 보내기 전에 고칠 수 있고, 맨 아래에 대시보드 주소가 붙는다.
    */
-  var SL = { kind: 'daily', text: '', key: '', online: null, onlineLoading: false, msg: '', sending: false, edited: false };
-  function slackKey() { var cr = cmpRange(); return SL.kind + '|' + S.from + '|' + S.to + '|' + (cr ? cr.from + cr.to : '') + '|' + DATA.last + '|' + (SL.online ? 1 : 0); }
+  var SL = { kind: 'daily', text: '', key: '', online: null, onlineAt: '', onlineLoading: false, msg: '', sending: false, edited: false };
+  function slackKey() { var cr = cmpRange(); return SL.kind + '|' + S.from + '|' + S.to + '|' + (cr ? cr.from + cr.to : '') + '|' + DATA.last + '|' + SL.onlineAt; }
   function slackText() {
     var R = root.TTReport, cr = cmpRange();
     if (SL.kind === 'weekly') return R.weekly(DATA, SL.online);
@@ -2825,10 +2825,17 @@
     if (SL.kind === 'competitor') return R.competitor(SL.online);
     return R.daily(DATA, S.from, S.to, cr, SL.online);
   }
+  function slOnlineInfo() {
+    var o = SL.online || {}, ms = {}, fl = '';
+    Object.keys(o.competitor || {}).forEach(function (b) { o.competitor[b].dates.forEach(function (m) { ms[m] = 1; }); });
+    var lm = Object.keys(ms).sort().pop();
+    Object.keys(o.crm || {}).forEach(function (k) { var a = o.crm[k]; if (a.length && a[a.length - 1].date > fl) fl = a[a.length - 1].date; });
+    return '경쟁사 ' + (lm ? lm + '까지' : '못 읽음') + ', 팔로워 ' + (fl ? dot(fl) + '까지' : '못 읽음') + ' (' + SL.onlineAt + ' 불러옴)';
+  }
   function viewSlack() {
     if (!SL.online && !SL.onlineLoading) {
       SL.onlineLoading = true;
-      root.TTData.loadOnline().then(function (o) { SL.online = o; }).catch(function () { SL.online = { crm: null, competitor: null }; }).then(function () { SL.onlineLoading = false; if (S.view === 'slack' && !SL.edited) render(); });
+      root.TTData.loadOnline().then(function (o) { SL.online = o; }).catch(function () { SL.online = { crm: null, competitor: null }; }).then(function () { var nw = new Date(); SL.onlineAt = ('0' + nw.getHours()).slice(-2) + ':' + ('0' + nw.getMinutes()).slice(-2) + ':' + ('0' + nw.getSeconds()).slice(-2); SL.onlineLoading = false; if (S.view === 'slack' && !SL.edited) render(); });
     }
     var k = slackKey(); if (k !== SL.key && !SL.edited) { SL.text = slackText(); SL.key = k; }
     var R = root.TTReport, w = R.lastWeek(DATA.last), m = R.lastMonth(DATA.last), h = '';
@@ -2836,6 +2843,7 @@
     h += '<section class="card" aria-label="슬랙 리포트"><div class="card-h"><h2>슬랙 리포트</h2><div class="units">';
     [['daily', '데일리'], ['weekly', '위클리'], ['monthly', '먼슬리'], ['competitor', '경쟁사']].forEach(function (x) { h += '<button type="button" class="chip" data-act="slkind" data-key="' + x[0] + '" aria-pressed="' + (SL.kind === x[0]) + '">' + x[1] + '</button>'; });
     h += '</div></div><p class="note">' + esc(desc) + '. 문구는 보내기 전에 자유롭게 고칠 수 있고, 맨 아래에 대시보드 주소가 들어갑니다.' + (SL.onlineLoading ? ' (SNS 팔로워, 경쟁사 데이터 불러오는 중…)' : SL.online && !SL.online.crm ? ' SNS 팔로워 시트를 읽지 못해 그 줄은 빠졌습니다.' : '') + '</p>';
+    h += '<p class="note">구글 시트(SNS 팔로워, 경쟁사): ' + (SL.onlineLoading ? '불러오는 중…' : esc(slOnlineInfo()) + ' <button type="button" class="chip" data-act="slreload">시트 다시 불러오기</button>') + '</p>';
     h += '<textarea class="sl-text" data-act="sltext" rows="22" aria-label="리포트 문구">' + esc(SL.text) + '</textarea>';
     h += '<div class="plan-f"><span>' + (SL.edited ? '직접 고친 문구입니다. <button type="button" class="chip" data-act="slreset">처음 문구로 되돌리기</button>' : '') + '</span>';
     h += '<button type="button" class="chip" data-act="slcopy">복사하기</button> <button type="button" class="btn" data-act="slsend"' + (SL.sending ? ' disabled' : '') + '>' + (SL.sending ? '보내는 중…' : '슬랙으로 보내기') + '</button></div>';
@@ -3173,7 +3181,7 @@
     var cur = VIEWS.filter(function (v) { return v.id === S.view; })[0] || VIEWS[0];
     var hl = C.health(DATA, today());
     var ok = (hl.mismatch === 0 || hl.mismatch === null) && (hl.unmapped === 0 || hl.unmapped === null);
-    var h = '<div class="app"><nav class="side" aria-label="주 메뉴"><div class="brand"><b>톰토미</b><span>마케팅 대시보드 v6</span></div>';
+    var h = '<div class="app"><nav class="side" aria-label="주 메뉴"><button type="button" class="brand" data-act="view" data-key="home" aria-label="홈으로 가기"><b>톰토미</b><span>마케팅 대시보드 v6</span></button>';
     h += '<div class="nav"><span class="nav-h">보기</span>';
     function navBtn(v) {
       if (S.edit) { var hid = (LY.data.menu.hidden || []).indexOf(v.id) >= 0; return '<div class="ednav' + (hid ? ' off' : '') + '"><span>' + v.label + '</span><button type="button" data-act="mnup" data-key="' + v.id + '" aria-label="' + v.label + ' 위로">▲</button><button type="button" data-act="mndown" data-key="' + v.id + '" aria-label="' + v.label + ' 아래로">▼</button><button type="button" data-act="mnhide" data-key="' + v.id + '">' + (hid ? '보이기' : '숨기기') + '</button></div>'; }
@@ -3296,6 +3304,7 @@
     if (act === 'ppick') { if (PR.form && PR.form.items.indexOf(key) < 0) PR.form.items.push(key); PR.q = ''; render(); var pq = document.getElementById('pq'); if (pq) pq.focus(); return; }
     if (act === 'pitemdel') { if (PR.form) PR.form.items = PR.form.items.filter(function (c) { return c !== key; }); render(); return; }
     if (act === 'slkind') { SL.kind = key; SL.edited = false; SL.msg = ''; SL.key = ''; render(); return; }
+    if (act === 'slreload') { if (!SL.onlineLoading) { SL.online = null; render(); } return; }
     if (act === 'slreset') { SL.edited = false; SL.key = ''; SL.msg = ''; render(); return; }
     if (act === 'slcopy') { var te = document.querySelector('textarea[data-act="sltext"]'); if (te) SL.text = te.value; copyText(SL.text).then(function (ok) { SL.msg = ok ? '복사했습니다. 슬랙에 붙여넣으면 됩니다.' : '복사하지 못했습니다. 문구를 직접 선택해서 복사해 주세요.'; render(); }); return; }
     if (act === 'slsend') { sendSlack(); return; }
@@ -3323,6 +3332,7 @@
     if (act === 'pch' || act === 'pmode') { if (act === 'pch') S.pch = key; else S.pmode = key; S.open = ''; S.page = 0; save(); render(); return; }
     if (act === 'view') S.open = '';
     if (act !== 'csv' && act !== 'adcsv') { S.page = 0; S.tpage = 0; S.apage = 0; } // 기간, 메뉴, 채널이 바뀌면 첫 쪽으로
+    if (act === 'view' && key === 'slack' && !SL.onlineLoading) SL.online = null; // 슬랙 리포트에 들어올 때마다 시트를 새로 읽는다 (시트를 고친 뒤 새로고침 없이도 반영)
     if (act === 'view') S.view = key;
     else if (act === 'preset') applyPreset(key);
     else if (act === 'pshift') { var r1 = C.shiftRange(S.from, S.to, +key, DATA.first, DATA.last); if (r1) { S.from = r1.from; S.to = r1.to; S.preset = ''; } }
