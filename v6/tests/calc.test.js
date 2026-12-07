@@ -68,7 +68,9 @@ eq('세트 옵션 풀기', C.skuParseOpt('선택1: 마트 / 선택2: 특이한 �
 eq('옛 세트 표기', C.skuParseOpt('톰토미 노래하는 스티커북 3종 세트: 공룡+탈것+동물'), ['공룡', '탈것', '동물']);
 eq('선택안함은 옵션 없음', C.skuParseOpt('추가구성: 선택안함'), []);
 const sk = C.skuAggregate(D, '2026-01-01', '2026-01-02').map(o => [o.code, o.qty, o.cancel, o.net]).sort();
-eq('SKU 집계(세트 분해, 취소, 미결제 제외, 미매핑)', sk, [['(매핑 없음)', 1, 0, 1], ['A', 2, 0, 2], ['B', 4, 0, 4], ['D', 2, 2, 0], ['E', 1, 1, 0]]);
+const skU = C.skuAggregate(D, '2026-01-01', '2026-01-02').filter(o => o.code.indexOf('(매핑 없음)') === 0)[0];
+eq('미매핑 옵션은 상품명 + 옵션으로', /매핑 필요/.test(skU.name) && skU.name.indexOf('(매핑 없음)') < 0, true);
+eq('SKU 집계(세트 분해, 취소, 미결제 제외, 미매핑)', sk, [['(매핑 없음)|333|빅롤스티커공룡', 1, 0, 1], ['A', 2, 0, 2], ['B', 4, 0, 4], ['D', 2, 2, 0], ['E', 1, 1, 0]]);
 eq('매핑 누락 옵션', C.skuUnmapped(D), ['333|빅롤스티커공룡']);
 eq('판매와 주문 대조 일치', C.orderCheck(D).diff.length, 0);
 eq('증감(이전 0이면 비율 없음)', [C.delta(10, 0).pct, C.delta(15, 10).pct], [null, 0.5]);
