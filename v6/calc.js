@@ -521,9 +521,11 @@
     data.orders.forEach(function (e) {
       if (e.st === '미결제취소' || e.d < from || e.d > to) return;
       var cancel = (e.st === '취소' || e.st === '반품');
-      skuKeys(e).forEach(function (k) {
+      var keys = skuKeys(e);
+      keys.forEach(function (k) {
         var r = ix.idx[k], items;
-        if (!r) items = [{ c: '(매핑 없음)', q: 1, nm: '매핑표에 없는 옵션' }];
+        // 매핑표에 없는 옵션은 하나로 뭉치지 않고 옵션마다 따로: 판매 상품명 + 옵션으로 보여 준다 (매핑 필요 표시)
+        if (!r) { var ov = k.slice(k.indexOf('|') + 1), ot = ov === '(없음)' ? '' : keys.length === 1 && e.opt ? String(e.opt) : ov; items = [{ c: '(매핑 없음)|' + k, q: 1, nm: '⚠️ ' + (e.name || e.prodId) + (ot ? ' / ' + ot : '') + ' (매핑 필요)' }]; }
         else if (!r.codes || !r.codes.length) items = [{ c: '(종류 미상)', q: 1, nm: (r.pname || '') + ' (종류 미상)' }];
         else items = r.codes.map(function (c) { return { c: c.c, q: c.q || 1, nm: ix.names[c.c] || '' }; });
         items.forEach(function (x) {
