@@ -29,6 +29,8 @@
     try { (s.keep ? localStorage : sessionStorage).setItem(SKEY, JSON.stringify(s)); } catch (e) { /* 저장 못 해도 이번 탭에서는 동작 */ }
   }
   function jwtBody(t) { try { var b = String(t).split('.')[1].replace(/-/g, '+').replace(/_/g, '/'); return JSON.parse(decodeURIComponent(escape(atob(b + '==='.slice((b.length + 3) % 4))))); } catch (e) { return {}; } }
+  // 'Failed to fetch' = 요청이 서버까지 못 감 (인터넷 끊김, 광고 차단/보안 확장 프로그램, 회사 네트워크). 비밀번호 문제가 아님
+  var NET_ERR = '서버에 연결하지 못했어요. 비밀번호 문제는 아니에요. 인터넷 연결, 광고 차단이나 보안 확장 프로그램, 회사 와이파이/VPN을 확인한 뒤 다시 눌러 주세요 (시크릿 창에서 되면 확장 프로그램 문제예요)';
   function authErr(j, status) {
     var m = (j && (j.error_description || j.msg || j.message || j.error)) || ('HTTP ' + status);
     if (/invalid login credentials|invalid_grant/i.test(m)) return '이메일이나 비밀번호가 맞지 않아요';
@@ -38,6 +40,7 @@
   }
   function tokenCall(grant, body, keep) {
     return fetch(SUPABASE_URL + '/auth/v1/token?grant_type=' + grant, { method: 'POST', headers: { apikey: SUPABASE_ANON_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+      .catch(function () { throw new Error(NET_ERR); })
       .then(function (res) { return res.json().catch(function () { return {}; }).then(function (j) {
         if (!res.ok || !j.access_token) throw new Error(authErr(j, res.status));
         var s = { access_token: j.access_token, refresh_token: j.refresh_token, expires_at: Math.floor(Date.now() / 1000) + (j.expires_in || 3600), keep: keep };
@@ -55,11 +58,12 @@
     if (SES.expires_at - Math.floor(Date.now() / 1000) > 60) return Promise.resolve(SES.access_token);
     return refresh().then(function (s) { return s.access_token; }, function () { writeSes(null); if (onLost) onLost(); return null; });
   }
+  // 로그아웃은 이 브라우저만 (scope=local). 전체로 하면 같은 계정의 다른 기기, 메타 스크립트 로그인까지 풀린다
   function signOut() {
     var t = SES && SES.access_token;
     writeSes(null);
     if (!t) return Promise.resolve();
-    return fetch(SUPABASE_URL + '/auth/v1/logout', { method: 'POST', headers: { apikey: SUPABASE_ANON_KEY, Authorization: 'Bearer ' + t } }).catch(function () { /* 이미 나간 상태여도 괜찮음 */ });
+    return fetch(SUPABASE_URL + '/auth/v1/logout?scope=local', { method: 'POST', headers: { apikey: SUPABASE_ANON_KEY, Authorization: 'Bearer ' + t } }).catch(function () { /* 이미 나간 상태여도 괜찮음 */ });
   }
   function user() {
     if (!SES) return null;

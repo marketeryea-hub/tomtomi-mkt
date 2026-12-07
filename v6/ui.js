@@ -3171,6 +3171,14 @@
   function me() { return root.TTAuth && root.TTAuth.user ? root.TTAuth.user() : null; }
   function isViewer() { var u = me(); return !!u && u.role !== 'editor'; }
   var VIEWER_BLOCK = { pnew: 1, pedit: 1, psave: 1, pdel: 1, pdelask: 1, prowdel: 1, prowdelask: 1, plpromo: 1, edit: 1, edup: 1, eddown: 1, edhide: 1, edcols: 1, edreset: 1, mnup: 1, mndown: 1, mnhide: 1, kksave: 1, stsave: 1, upsave: 1, mpnew: 1, mpedit: 1, mpedsave: 1, mppick: 1, mpdel: 1, mpdelask: 1, mpsave: 1 };
+  // 오류 화면: 어떤 계정으로 들어왔는지 + 로그아웃 (잘못된 계정으로 들어왔을 때 빠져나갈 수 있게)
+  function errScreen(msg) {
+    var u = me(), app = document.getElementById('app');
+    app.innerHTML = '<div class="main"><div class="error">' + esc(msg) + '</div>' + (u ? '<p class="note">지금 로그인한 계정: <b>' + esc(u.email) + '</b> ' + (u.role === 'editor' ? '(마스터)' : u.role === 'viewer' ? '(열람용)' : '(' + esc(u.role || '역할 없음') + ')') + '</p>' : '') + '<div class="aipick"><button type="button" class="btn" id="errOut">로그아웃하고 다른 계정으로 로그인</button><button type="button" class="chip" id="errReload">새로고침</button></div></div>';
+    var o = document.getElementById('errOut'), r = document.getElementById('errReload');
+    if (o) o.addEventListener('click', function () { root.TTAuth.signOut().then(function () { location.reload(); }); });
+    if (r) r.addEventListener('click', function () { location.reload(); });
+  }
   function whoHtml() {
     var u = me(); if (!u) return '';
     return '<div class="whoami"><span>' + (u.role === 'editor' ? '마스터' : '열람용') + ' 계정</span><b>' + esc(u.email) + '</b><button type="button" class="chip" data-act="logout">로그아웃</button></div>';
@@ -3466,7 +3474,7 @@
   function start(raw) {
     RAW = raw; uicLoad(); DATA = C.normalize(raw);
     META = { otherOk: raw._otherOk };
-    if (!DATA.last) { document.getElementById('app').innerHTML = '<div class="main"><div class="error">불러온 데이터가 없습니다.</div></div>'; return; }
+    if (!DATA.last) { errScreen('불러온 데이터가 없습니다. 이 계정에 데이터를 볼 권한이 없거나, 아직 저장된 데이터가 없어요.'); return; }
     restore();
     if (S.preset) applyPreset(S.preset); else clampDates();
     if (!S.from || !S.to) applyPreset('1');
@@ -3521,7 +3529,7 @@
     var app = document.getElementById('app');
     app.innerHTML = '<div class="loading">데이터를 불러오는 중입니다…</div>';
     root.TTData.load().then(start).catch(function (e) {
-      app.innerHTML = '<div class="main"><div class="error">데이터를 불러오지 못했습니다. 네트워크를 확인한 뒤 새로고침해 주세요.<br>' + esc(e && e.message) + '</div></div>';
+      errScreen('데이터를 불러오지 못했습니다. 네트워크를 확인한 뒤 새로고침해 주세요. (' + (e && e.message) + ')');
     });
   }
   root.TTApp = { boot: boot, start: start };
