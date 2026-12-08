@@ -893,6 +893,31 @@
     return out;
   }
   // 광고가 있었던 품목 목록 (상품 기준 보기의 고르기 칸): 광고비 순
+  // 홈 '광고 소재 미리보기': 매체를 섞어 소재(광고) 단위로 광고비 순. 메타 = 소재, 네이버 SA = 소재(nad-), 쿠팡애즈 = 광고한 상품
+  // 메타는 전환이 네이버에서 일어나 전환/ROAS 대신 CTR. 쿠팡 전환매출은 그 광고 줄에 잡힌 것(다른 상품이 팔린 것 포함)
+  function adCreatives(data, from, to) {
+    var out = [], mst = itemMaster(data);
+    function fin(o) { o.ctr = o.imp > 0 ? o.clicks / o.imp : null; o.cpc = o.clicks > 0 ? o.cost / o.clicks : null; o.roas = o.rev !== null && o.cost > 0 ? o.rev / o.cost : null; return o; }
+    var mt = metaAds(data, from, to);
+    mt.list.forEach(function (a) { if (!(a.cost > 0 || a.imp > 0) || !a.ad) return; // 소재 이름 없는 옛 합계 기록은 미리보기에서 뺀다 out.push({ ch: 'meta', key: 'M:' + a.key, adId: a.adId || '', code: '', name: a.ad || a.set || '(소재 구분 없는 옛 기록)', sub: a.camp || (a.ad ? a.set : '') || '', cost: a.cost, imp: a.imp, clicks: a.link, conv: null, rev: null, ctr: a.ctr, cpc: a.cpc, roas: null }); });
+    var pc = pageCodes(data), sa = {};
+    data.adDet.sa.forEach(function (e) {
+      if (!inRange(e.d, from, to) || !e.ad) return;
+      var id = e.ad.replace(/\(삭제\)$/, ''), o = sa[id];
+      if (!o) { var k = saAdKey(data, e, pc), cr = data.adDet.creatives[id], code = k && k !== 'PL' && k.indexOf('AD:') !== 0 && k.indexOf('MULTI:') !== 0 ? k : ''; o = sa[id] = { ch: 'sa', key: 'S:' + id, adId: id, code: code, name: k === 'PL' ? '파워링크 (글 광고)' : cr && cr.name ? cr.name : code && mst[code] ? mst[code].name : id, sub: e.camp || '', cost: 0, imp: 0, clicks: 0, conv: 0, rev: 0 }; }
+      o.cost += e.cost; o.imp += e.imp; o.clicks += e.clicks; o.conv += e.conv; o.rev += e.rev;
+    });
+    Object.keys(sa).forEach(function (k) { out.push(fin(sa[k])); });
+    var cp = {};
+    data.adDet.coupang.forEach(function (e) {
+      if (!inRange(e.d, from, to) || !e.prod) return;
+      var o = cp[e.prod];
+      if (!o) { var code = coupAdCode(e.prod); o = cp[e.prod] = { ch: 'coupang', key: 'C:' + e.prod, adId: '', code: code && code !== NONE && code !== AD_OTHER ? code : '', name: e.prod, sub: e.camp || '', cost: 0, imp: 0, clicks: 0, conv: 0, rev: 0 }; }
+      o.cost += e.cost; o.imp += e.imp; o.clicks += e.clicks; o.conv += e.conv; o.rev += e.rev;
+    });
+    Object.keys(cp).forEach(function (k) { out.push(fin(cp[k])); });
+    return out.filter(function (o) { return o.cost > 0 || o.imp > 0; }).sort(function (a, b) { return b.cost - a.cost || b.imp - a.imp; });
+  }
   function adItemList(data, from, to, medium) {
     var pc = pageCodes(data), m = {};
     function add(k, cost, rev) { if (!k || k.charAt(0) === '(' || k === 'PL' || k.indexOf('AD:') === 0) return; var o = m[k] || (m[k] = { key: k, cost: 0, rev: 0 }); o.cost += cost; o.rev += rev; }
@@ -1402,7 +1427,7 @@
     backupRows: backupRows, restoreDiff: restoreDiff, canonJson: canonJson,
     skuMapParse: skuMapParse, skuMapMerge: skuMapMerge, skuUnmappedList: skuUnmappedList, skuMapStats: skuMapStats, skuCodeText: skuCodeText,
     skuAggregate: skuAggregate, skuUnmapped: skuUnmapped, skuParseOpt: skuParseOpt, orderCheck: orderCheck,
-    costPick: costPick, costIndex: costIndex, costAt: costAt, costMerge: costMerge, products: products, productSeries: productSeries, items: items, itemOrder: itemOrder, adTree: adTree, adPathSeries: adPathSeries, adItemDaily: adItemDaily, adItemList: adItemList, coupAdCode: coupAdCode, AD_OTHER: AD_OTHER, trafficDaily: trafficDaily, trafficBucket: trafficBucket, trafficTotal: trafficTotal, trafficPaths: trafficPaths, trafficItems: trafficItems, trafficOrder: trafficOrder, pageCodes: pageCodes, queryTop: queryTop, custDemo: custDemo, itemSeries: itemSeries, itemMaster: itemMaster, NONE: NONE, COUP_MAP: COUP_MAP,
+    costPick: costPick, costIndex: costIndex, costAt: costAt, costMerge: costMerge, products: products, productSeries: productSeries, items: items, itemOrder: itemOrder, adTree: adTree, adPathSeries: adPathSeries, adItemDaily: adItemDaily, adItemList: adItemList, adCreatives: adCreatives, coupAdCode: coupAdCode, AD_OTHER: AD_OTHER, trafficDaily: trafficDaily, trafficBucket: trafficBucket, trafficTotal: trafficTotal, trafficPaths: trafficPaths, trafficItems: trafficItems, trafficOrder: trafficOrder, pageCodes: pageCodes, queryTop: queryTop, custDemo: custDemo, itemSeries: itemSeries, itemMaster: itemMaster, NONE: NONE, COUP_MAP: COUP_MAP,
     supplyList: supplyList, otherSaleList: otherSaleList, supplyBoxes: supplyBoxes,
     itemInfo: itemInfo, priceAt: priceAt, priceMerge: priceMerge, ITEM_PARTS: ITEM_PARTS, kakaoOrders: kakaoOrders, kakaoMapOf: kakaoMapOf, KAKAO_MAP: KAKAO_MAP, isNoErp: isNoErp,
     itemTrend: itemTrend, itemOther: itemOther, itemDays: itemDays, trendBuckets: trendBuckets,

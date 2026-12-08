@@ -211,6 +211,41 @@
     h += '<ul class="fnote">' + notes.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ul></section>';
     return h;
   }
+  // 확인할 것: 실매출 카드 아래 얇은 한 줄
+  function sigBarHtml(has, cr, sc, sp) {
+    var h = '<section class="sigbar" aria-label="확인할 것"><b class="sigbar-h">확인할 것</b>';
+    var cmpEmpty = has && cr.to < DATA.first, sigs = has && !cmpEmpty ? C.signals(DATA, { from: S.from, to: S.to }, cr, sc, sp) : [];
+    if (!has) h += '<span class="note">비교 기간을 켜면 이전과 달라진 점을 찾아 보여줍니다.</span>';
+    else if (cmpEmpty) h += '<span class="note">비교 기간(' + dot(cr.from) + ' ~ ' + dot(cr.to) + ')에는 데이터가 없어 비교할 수 없습니다.</span>';
+    else if (!sigs.length) h += '<span class="note">이전 기간과 비교해 크게 달라진 것이 없습니다.</span>';
+    sigs.forEach(function (g) {
+      var t = g.level === 'up' ? ['up-t', '상승'] : g.level === 'down' ? ['down-t', '하락'] : ['warn-t', '주의'];
+      h += '<span class="sigbar-i" title="' + esc(g.desc) + '"><span class="tag ' + t[0] + '">' + t[1] + '</span><b>' + esc(g.title) + '</b><small>' + esc(g.desc) + '</small></span>';
+    });
+    return h + '</section>';
+  }
+  // 광고 소재 미리보기: 채널, 이미지, 소재, 광고비/노출/클릭/전환/ROAS(메타는 CTR)/CPC
+  var ACH = { meta: ['메타', '#4F46E5'], sa: ['네이버 SA', '#03C75A'], coupang: ['쿠팡애즈', '#E8743B'] };
+  function adCreativeHtml() {
+    var all = C.adCreatives(DATA, S.from, S.to), f = S.hcrCh || 'all', list = f === 'all' ? all : all.filter(function (o) { return o.ch === f; });
+    var cnt = { all: all.length }; all.forEach(function (o) { cnt[o.ch] = (cnt[o.ch] || 0) + 1; });
+    if (all.some(function (o) { return o.ch === 'meta'; })) metaLoadImages();
+    if (all.some(function (o) { return o.code; })) iaLoadImages();
+    var h = '<section class="card grow2" aria-label="광고 소재 미리보기"><div class="card-h"><h2>광고 소재 미리보기</h2><span class="hint">조회 기간, 광고비 많은 순</span></div>';
+    h += '<div class="aipick hcr-f">' + [['all', '전체'], ['meta', '메타'], ['sa', '네이버 SA'], ['coupang', '쿠팡애즈']].map(function (x) { return '<button type="button" class="chip' + (f === x[0] ? ' on' : '') + '" data-act="hcrch" data-key="' + x[0] + '" aria-pressed="' + (f === x[0]) + '">' + x[1] + ' <small>' + (cnt[x[0]] || 0) + '</small></button>'; }).join('') + '</div>';
+    if (!list.length) return h + '<p class="note">이 기간에 소재 단위 광고 기록이 없습니다.</p></section>';
+    var pg = pageOf(list, 6, 'hcrpage');
+    h += '<div class="scroll"><table class="tbl hcr"><thead><tr><th scope="col">채널</th><th scope="col">소재</th><th scope="col" class="r">광고비</th><th scope="col" class="r">노출</th><th scope="col" class="r">클릭</th><th scope="col" class="r">전환</th><th scope="col" class="r">ROAS / CTR</th><th scope="col" class="r">CPC</th></tr></thead><tbody>';
+    pg.rows.forEach(function (o) {
+      var img = o.ch === 'meta' ? MT.imgs[o.adId] : o.code ? IA.imgs[o.code] : '', c = ACH[o.ch];
+      var perf = o.ch === 'meta' ? (o.ctr === null ? '-' : 'CTR ' + (o.ctr * 100).toFixed(2) + '%') : (o.roas === null ? '-' : Math.round(o.roas * 100).toLocaleString('ko-KR') + '%');
+      h += '<tr><td><span class="chtag hc-' + o.ch + '">' + c[0] + '</span></td><td><div class="hcr-ad">' + (img ? '<img class="ithumb" src="' + esc(img) + '" alt="' + esc(o.name) + '" data-big="1" tabindex="0">' : '<span class="ithumb none hcr-noimg" aria-label="이미지 없음">' + (o.ch === 'sa' && /파워링크/.test(o.name) ? '글' : '–') + '</span>') + '<div><b title="' + esc(o.name) + '">' + esc(o.name) + '</b><small>' + esc(o.sub) + '</small></div></div></td>';
+      h += '<td class="r num">' + n0(o.cost) + '</td><td class="r num">' + n0(o.imp) + '</td><td class="r num">' + n0(o.clicks) + '</td><td class="r num">' + (o.conv === null ? '<span class="zero">-</span>' : n0(o.conv)) + '</td><td class="r num"><b>' + perf + '</b></td><td class="r num">' + (o.cpc === null ? '-' : n0(o.cpc)) + '</td></tr>';
+    });
+    h += '</tbody></table></div>' + pagerHtml(pg, list);
+    h += '<p class="note">메타는 전환이 네이버 스토어에서 일어나 ROAS 대신 CTR(링크 클릭 기준)로 봐요. 쿠팡애즈는 광고한 상품 기준이고, 전환에는 그 광고로 다른 상품이 팔린 것도 들어가요. 자세한 건 광고 메뉴에서.</p>';
+    return h + '</section>';
+  }
   function viewHome() {
     var cr = cmpRange(), has = !!cr;
     var sc = C.summary(DATA, S.from, S.to), sp = has ? C.summary(DATA, cr.from, cr.to) : null;
@@ -231,6 +266,7 @@
     h += kpi('기타마켓', sc.other, has ? sp.other : 0);
     h += '</div>';
     h += '</section>';
+    h += sigBarHtml(has, cr, sc, sp);
 
     h += '<div class="row">';
     h += '<section class="card grow2" aria-label="실매출과 광고비 추이"><div class="card-h"><h2>' + unitName + ' 실매출과 광고비</h2>';
@@ -258,29 +294,7 @@
     h += '<div class="row">';
     h += adDonutHtml(sc, has ? sp : null);
 
-    var cmpEmpty = has && cr.to < DATA.first; // 비교 기간이 데이터 시작일보다 앞이면 비교할 값이 없다
-    var sigs = has && !cmpEmpty ? C.signals(DATA, { from: S.from, to: S.to }, cr, sc, sp) : [];
-    h += '<section class="card grow1" aria-label="확인할 것"><div class="card-h"><h2>확인할 것</h2><span class="hint">평소와 다른 것만 최대 3개</span></div>';
-    if (!has) h += '<span class="note">비교 기간을 켜면 이전과 달라진 점을 찾아 보여줍니다.</span>';
-    else if (cmpEmpty) h += '<span class="note">비교 기간(' + dot(cr.from) + ' ~ ' + dot(cr.to) + ')에는 데이터가 없어 비교할 수 없습니다.</span>';
-    else if (!sigs.length) h += '<span class="note">이전 기간과 비교해 크게 달라진 것이 없습니다.</span>';
-    sigs.forEach(function (g) {
-      var t = g.level === 'up' ? ['up-t', '상승'] : g.level === 'down' ? ['down-t', '하락'] : ['warn-t', '주의'];
-      h += '<div class="sig"><span class="tag ' + t[0] + '">' + t[1] + '</span><div><b>' + esc(g.title) + '</b><span>' + esc(g.desc) + '</span></div></div>';
-    });
-    h += '</section>';
-
-    var hl = C.health(DATA, today());
-    function st(label, value, ok) { return '<div class="st"><span class="dot' + (ok ? '' : ' chk') + '"></span><span class="grow">' + label + '</span><b class="' + (ok ? '' : 'chk') + '">' + value + '</b></div>'; }
-    h += '<section class="card grow1" aria-label="데이터 상태"><h2>데이터 상태</h2>';
-    h += st('네이버 판매 마지막 날짜', mdot(hl.lastNaver), hl.naverStale !== null && hl.naverStale <= 1);
-    if (hl.mismatch !== null) h += st('판매와 주문 대조', '불일치 ' + hl.mismatch + '건', hl.mismatch === 0);
-    if (hl.unmapped !== null) h += st('옵션 매핑', hl.mapRows + '줄, 누락 ' + hl.unmapped, hl.unmapped === 0);
-    else h += st('옵션 매핑', '매핑표 없음', false);
-    h += st('주문 데이터', hl.orders.toLocaleString('ko-KR') + '건', hl.orders > 0);
-    h += st('광고 마지막 날짜', 'SA ' + mdot(hl.lastSa) + ' / 메타 ' + mdot(hl.lastMeta), true);
-    if (!isViewer()) h += '<button type="button" class="more lnk" data-act="view" data-key="data">파일 올리기와 데이터 관리로 가기</button>';
-    h += '</section>';
+    h += adCreativeHtml();
     h += '</div>';
     return h;
   }
@@ -638,7 +652,7 @@
   function metaTagDesc(t) { var o = C.opt(); return t === 'hog' ? '광고비 비중은 평균보다 큰데 CTR이 평균의 ' + o.metaHog + '%가 안 됩니다' : t === 'tired' ? '최근 7일 CTR이 그 전 7일보다 ' + o.metaTiredDrop + '% 넘게 떨어졌습니다 (7일 빈도 ' + o.metaFreq + ' 이상)' : 'CTR이 평균의 ' + o.metaGood + '배를 넘습니다'; }
   function metaLoadImages() {
     if (MT.state !== 'idle' || !root.TTData.loadMetaImages) return; MT.state = 'loading';
-    root.TTData.loadMetaImages().then(function (m) { MT.imgs = m; MT.state = 'ready'; }, function () { MT.state = 'fail'; }).then(function () { if (S.view === 'ads' && S.ad === 'meta') render(); });
+    root.TTData.loadMetaImages().then(function (m) { MT.imgs = m; MT.state = 'ready'; }, function () { MT.state = 'fail'; }).then(function () { if ((S.view === 'ads' && S.ad === 'meta') || S.view === 'home') render(); });
   }
   function metaName(a) { return a.key.charAt(0) === 'X' ? '(소재 구분 없음: 하루 합계만 저장된 날)' : a.ad || (a.set ? '(세트 전체) ' + a.set : '(이름 없음)'); }
   function metaSorted(list) {
@@ -1988,7 +2002,7 @@
   function iaLoadImages() {
     if (IA.imgState !== 'idle') return;
     IA.imgState = 'loading';
-    root.TTData.loadImages().then(function (m) { IA.imgs = m; IA.imgState = 'ready'; }).catch(function (e) { IA.imgState = 'fail'; IA.err = e && e.message; }).then(function () { if (S.view === 'itemadmin') iaRefresh(); });
+    root.TTData.loadImages().then(function (m) { IA.imgs = m; IA.imgState = 'ready'; }).catch(function (e) { IA.imgState = 'fail'; IA.err = e && e.message; }).then(function () { if (S.view === 'itemadmin') iaRefresh(); else if (S.view === 'home') render(); });
   }
   // 최근 90일 실제 평균 판매가 (매출 ÷ 수량): 설정한 판매가와 실제가 얼마나 다른지 보는 참고 값
   function iaAvg() {
@@ -3337,6 +3351,7 @@
     if (act === 'ppick') { if (PR.form && PR.form.items.indexOf(key) < 0) PR.form.items.push(key); PR.q = ''; render(); var pq = document.getElementById('pq'); if (pq) pq.focus(); return; }
     if (act === 'pitemdel') { if (PR.form) PR.form.items = PR.form.items.filter(function (c) { return c !== key; }); render(); return; }
     if (act === 'slkind') { SL.kind = key; SL.edited = false; SL.msg = ''; SL.key = ''; render(); return; }
+    if (act === 'hcrch') { S.hcrCh = key; S.hcrpage = 0; render(); return; }
     if (act === 'slreload') { if (!SL.onlineLoading) { SL.online = null; render(); } return; }
     if (act === 'slreset') { SL.edited = false; SL.key = ''; SL.msg = ''; render(); return; }
     if (act === 'slcopy') { var te = document.querySelector('textarea[data-act="sltext"]'); if (te) SL.text = te.value; copyText(SL.text).then(function (ok) { SL.msg = ok ? '복사했습니다. 슬랙에 붙여넣으면 됩니다.' : '복사하지 못했습니다. 문구를 직접 선택해서 복사해 주세요.'; render(); }); return; }
