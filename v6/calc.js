@@ -252,7 +252,11 @@
     var prev = part(pFrom, pTo), dayGoal = prev.total / pDays;
     function row(cur, goal) { return { cur: cur, goal: goal, pct: goal > 0 ? cur.total / goal : null }; }
     var mtd = part(mFrom, base);
+    // 올해 누계(1.1 ~ 기준일) vs 작년 같은 기간, 작년 연간 합계
+    var ly = y - 1, lyTo = ymd(ly, m, Math.min(dd, dim(ly, m))), ytd = part(ymd(y, 1, 1), base), lyYtd = part(ymd(ly, 1, 1), lyTo), lyAll = part(ymd(ly, 1, 1), ymd(ly, 12, 31));
+    var doy = (Date.UTC(y, m - 1, dd) - Date.UTC(y, 0, 1)) / 86400000 + 1, ydays = (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0 ? 366 : 365;
     return {
+      year: y, lastYear: ly, lyTo: lyTo, ytd: row(ytd, lyYtd.total), lyAll: row(ytd, lyAll.total), lyAllTotal: lyAll.total, lyYtdTotal: lyYtd.total, yearPace: doy / ydays,
       base: base, month: ymd(y, m, 1).slice(0, 7), prevMonth: pFrom.slice(0, 7), prev: prev, days: days, elapsed: dd, pace: dd / days,
       mtd: row(mtd, prev.total), yday: Object.assign(row(part(yday, yday), dayGoal), { d: yday }), today: Object.assign(row(part(base, base), dayGoal), { d: base }),
       forecast: mtd.total / dd * days, forecastPct: prev.total > 0 ? (mtd.total / dd * days) / prev.total : null

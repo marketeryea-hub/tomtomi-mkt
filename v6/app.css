@@ -505,3 +505,27 @@ body.dropping .main { outline: 3px dashed var(--accent); outline-offset: -8px; }
 button.brand { background: none; border: 0; margin: 0; text-align: left; font: inherit; color: inherit; cursor: pointer; align-items: flex-start; border-radius: 10px; min-height: 44px; }
 button.brand:hover { background: var(--accent-soft); }
 button.brand:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* 온라인 매출실적: 제목과 글씨 키움, 당해/전년도 막대 색 */
+.card.pace .card-h h2 { font-size: 20px; }
+.pace-row { grid-template-columns: 170px 1fr 170px; }
+.pace-l b { font-size: 16px; }
+.pace-l small { font-size: 13px; }
+.pace-v { font-size: 14px; }
+.pace-v b { font-size: 18px; }
+.pace-pct { font-size: 14px; }
+.pace-fill.p { background: #8B5CF6; }
+.pace-fill.t { background: #64748B; }
+
+/* 광고 효율 도넛 */
+.donut-wrap { display: flex; align-items: center; gap: 20px; margin: 8px 0 4px; flex-wrap: wrap; }
+.donut { width: 150px; height: 150px; flex: none; }
+.donut-v { font-size: 22px; font-weight: 800; fill: var(--text); }
+.donut-l { font-size: 10px; fill: var(--sub); }
+.donut-lg { flex: 1; min-width: 180px; display: flex; flex-direction: column; gap: 6px; }
+.donut-lg .li { display: grid; grid-template-columns: minmax(96px, 1fr) 44px auto; gap: 8px; align-items: center; font-size: 13px; padding: 8px 0; }
+.donut-lg .li span:first-child { overflow: visible; text-overflow: clip; }
+.donut-lg .li .sub2 { min-width: 0; }
+.donut-lg .li.tot { border-top: 1px solid var(--line); padding-top: 6px; font-weight: 700; }
+.donut-lg .sw { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+.fnote { margin: 10px 0 0; padding-left: 16px; font-size: 12px; color: var(--sub); line-height: 1.6; }

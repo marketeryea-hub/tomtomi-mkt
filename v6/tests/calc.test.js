@@ -304,6 +304,9 @@ eq('기간 버튼 180일, 365일', [C.preset('180', '2026-11-26'), C.preset('365
 {
   const D = C.normalize({ naver: [['2026-10-05', 3100], ['2026-11-01', 500], ['2026-11-02', 200], ['2026-11-03', 300]].map(x => ({ d: x[0], r: x[1], refund: 0, o: 1 })), coupStock: [] });
   const P = C.monthPace(D, '2026-11-03');
+  const D2 = C.normalize({ naver: [['2025-03-01', 1000], ['2025-11-03', 400], ['2025-11-04', 9999], ['2025-12-20', 600], ['2026-02-01', 700], ['2026-11-03', 300]].map(x => ({ d: x[0], r: x[1], refund: 0, o: 1 })), coupStock: [] });
+  const P2 = C.monthPace(D2, '2026-11-03');
+  eq('당해누계, 전년도 실적', [P2.ytd.cur.total, P2.lyYtdTotal, P2.lyAllTotal, P2.lyTo], [1000, 1400, 12000 - 1, '2025-11-03']);
   eq('이번 달 실적', [P.prev.total, P.mtd.cur.total, Math.round(P.mtd.pct * 1000) / 1000, P.yday.cur.total, P.today.cur.total, P.yday.goal, P.elapsed, P.days], [3100, 1000, 0.323, 200, 300, 100, 3, 30]);
 }
 eq('기간 ◀ ▶', [

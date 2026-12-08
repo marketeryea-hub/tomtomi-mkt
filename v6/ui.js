@@ -163,7 +163,7 @@
   function paceHtml() {
     var P = C.monthPace(DATA); if (!P) return '';
     var mo = +P.month.slice(5, 7), pmo = +P.prevMonth.slice(5, 7), MAX = 1.2;
-    function man(v) { return v >= 10000 ? n0(v / 10000) + '만' : n0(v); }
+    function man(v) { return v >= 100000000 ? (v / 100000000).toFixed(2).replace(/\.?0+$/, '') + '억' : v >= 10000 ? n0(v / 10000) + '만' : n0(v); }
     function bar(label, sub, r, cls, marker) {
       var p = r.pct, w = p === null ? 0 : Math.min(p, MAX) / MAX * 100, tip = '네이버 ' + n0(r.cur.naver) + '원, 쿠팡 입고 ' + n0(r.cur.coupang) + '원, 기타 ' + n0(r.cur.other) + '원';
       var h = '<div class="pace-row"><div class="pace-l"><b>' + label + '</b><small>' + sub + '</small></div><div class="pace-track" title="' + esc(tip) + '"><div class="pace-fill ' + cls + '" style="width:' + w.toFixed(1) + '%"></div>';
@@ -171,16 +171,45 @@
       h += '<span class="pace-pct' + (w > 72 ? ' in' : '') + '" style="left:' + w.toFixed(1) + '%">' + (p === null ? '-' : Math.round(p * 100) + '%' + (p > MAX ? ' ▶' : '')) + '</span></div>';
       return h + '<div class="pace-v num"><b>' + man(r.cur.total) + '</b><small>/ ' + man(r.goal) + '</small></div></div>';
     }
-    var h = '<section class="card pace" aria-label="이번 달 실적"><div class="card-h"><h2>' + mo + '월 온라인 매출 실적</h2><span class="hint">목표 = 지난달(' + pmo + '월) 실매출 ' + n0(P.prev.total) + '원, 하루 목표 = 지난달 하루 평균. 기준일 ' + dot(P.base) + '</span></div>';
+    var h = '<section class="card pace" aria-label="이번 달 실적"><div class="card-h"><h2>온라인 매출실적</h2><span class="hint">기준일 ' + dot(P.base) + '. 당월 목표 = 지난달(' + pmo + '월) ' + n0(P.prev.total) + '원, 하루 목표 = 지난달 하루 평균, 당해 목표 = 작년 같은 기간</span></div>';
     if (!(P.prev.total > 0)) return h + '<p class="note">지난달 매출 기록이 없어 목표를 잡을 수 없어요.</p></section>';
     h += '<div class="pace-body">';
     h += bar('당월누계', mo + '.1 ~ ' + mdot(P.base), P.mtd, 'g', P.pace);
     h += bar('전일실적', mdot(P.yday.d), P.yday, 'b');
     h += bar('당일실적', mdot(P.today.d), P.today, 'o');
+    if (P.lyYtdTotal > 0) h += bar('당해누계', '1.1 ~ ' + mdot(P.base) + ', 작년 같은 기간 대비', P.ytd, 'p');
+    if (P.lyAllTotal > 0) h += bar('전년도 실적', P.lastYear + '년 연간 대비 올해 누계', P.lyAll, 't', P.yearPace);
     h += '<div class="pace-row axis"><div class="pace-l"></div><div class="pace-ticks">' + [0, 0.3, 0.6, 0.9, 1.2].map(function (t) { return '<span style="left:' + (t / MAX * 100) + '%">' + Math.round(t * 100) + '%</span>'; }).join('') + '</div><div class="pace-v"></div></div></div>';
     var ahead = P.mtd.pct - P.pace;
-    h += '<p class="note">점선 = 100%(지난달만큼), 당월누계의 세로 막대 = 오늘까지 지났어야 할 진도 ' + Math.round(P.pace * 100) + '% (' + P.elapsed + '일 / ' + P.days + '일). ' + (ahead >= 0 ? '진도보다 <b>' + Math.round(ahead * 100) + '%p 앞서</b> 있어요' : '진도보다 <b class="warn">' + Math.round(-ahead * 100) + '%p 뒤처져</b> 있어요') + '. 지금 속도면 월말 약 <b>' + man(P.forecast) + '원</b> (지난달의 ' + Math.round(P.forecastPct * 100) + '%).</p>';
+    h += '<p class="note">점선 = 100%(목표만큼). 세로 막대 = 오늘까지 지났어야 할 진도 (당월 ' + Math.round(P.pace * 100) + '%, 연간 ' + Math.round(P.yearPace * 100) + '%). ' + (ahead >= 0 ? '당월 진도보다 <b>' + Math.round(ahead * 100) + '%p 앞서</b> 있어요' : '당월 진도보다 <b class="warn">' + Math.round(-ahead * 100) + '%p 뒤처져</b> 있어요') + '. 지금 속도면 월말 약 <b>' + man(P.forecast) + '원</b> (지난달의 ' + Math.round(P.forecastPct * 100) + '%).</p>';
     return h + '</section>';
+  }
+  // 광고 효율 도넛: 조각 = 광고비 비중(네이버 SA, 쿠팡애즈, 메타, 애드부스트), 가운데 = 전체 광고 ROAS
+  // 전체 광고 ROAS = (네이버 순매출 + 쿠팡애즈 전환매출) ÷ (SA + 메타 + 애드부스트 + 쿠팡애즈). 스토어 ROAS, 쿠팡애즈 ROAS, 메타 CTR은 아래 각주
+  function adDonutHtml(sc, sp) {
+    function totRoas(x) { var cost = x.adStore + x.coupAdCost; return cost > 0 ? (x.naverNet + x.coupAdRev) / cost : null; }
+    function pc(v) { return v === null ? '-' : Math.round(v * 100).toLocaleString('ko-KR') + '%'; }
+    var parts = [['네이버 SA', sc.adSa, '#03C75A'], ['쿠팡애즈', sc.coupAdCost, '#E8743B'], ['메타', sc.adMeta, '#4F46E5']];
+    if (sc.adBoost) parts.push(['애드부스트', sc.adBoost, '#9AA0AE']);
+    var tot = parts.reduce(function (a, p) { return a + p[1]; }, 0), R = 54, CIR = 2 * Math.PI * R, off = 0, roas = totRoas(sc);
+    var h = '<section class="card grow1" aria-label="광고 효율"><div class="card-h"><h2>광고 효율</h2><span class="hint">도넛 = 광고비 비중</span></div><div class="donut-wrap">';
+    h += '<svg class="donut" viewBox="0 0 140 140" role="img" aria-label="광고비 비중 도넛, 가운데 전체 광고 ROAS ' + pc(roas) + '"><circle cx="70" cy="70" r="' + R + '" fill="none" stroke="#EEF0F5" stroke-width="18"/>';
+    if (tot > 0) parts.forEach(function (p) {
+      if (!(p[1] > 0)) return; var len = p[1] / tot * CIR;
+      h += '<circle cx="70" cy="70" r="' + R + '" fill="none" stroke="' + p[2] + '" stroke-width="18" stroke-dasharray="' + len.toFixed(2) + ' ' + (CIR - len).toFixed(2) + '" stroke-dashoffset="' + (-off).toFixed(2) + '" transform="rotate(-90 70 70)"><title>' + esc(p[0]) + ' ' + n0(p[1]) + '원 (' + Math.round(p[1] / tot * 100) + '%)</title></circle>';
+      off += len;
+    });
+    h += '<text x="70" y="66" text-anchor="middle" class="donut-v">' + pc(roas) + '</text><text x="70" y="86" text-anchor="middle" class="donut-l">전체 광고 ROAS</text></svg>';
+    h += '<div class="donut-lg">';
+    parts.forEach(function (p) { h += '<div class="li"><span><i class="sw" style="background:' + p[2] + '"></i>' + p[0] + '</span><span class="num sub2">' + (tot > 0 ? Math.round(p[1] / tot * 100) : 0) + '%</span><b class="num">' + n0(p[1]) + '</b></div>'; });
+    h += '<div class="li tot"><span>광고비 합계</span><span></span><b class="num">' + n0(tot) + '</b></div></div></div>';
+    var notes = [];
+    notes.push('전체 광고 ROAS = (네이버 순매출 + 쿠팡애즈 전환매출) ÷ 광고비 합계' + (sp && totRoas(sp) !== null ? ', 비교 기간 ' + pc(totRoas(sp)) : ''));
+    notes.push('톰토미스토어 ROAS ' + pc(sc.storeRoas) + ' (네이버 순매출 ÷ SA + 메타' + (sc.adBoost ? ' + 애드부스트' : '') + ')' + (sp && sp.storeRoas !== null ? ', 비교 기간 ' + pc(sp.storeRoas) : ''));
+    notes.push('쿠팡애즈 ROAS ' + pc(sc.coupAdRoas) + ' (전환매출 ' + n0(sc.coupAdRev) + '원, 쿠팡애즈가 잡은 숫자라 실매출과 다름)');
+    notes.push('메타 CTR ' + (sc.metaCtr === null ? '-' : (sc.metaCtr * 100).toFixed(2) + '%') + ' (메타 전환은 네이버에서 일어나 ROAS 대신 CTR로 봄)');
+    h += '<ul class="fnote">' + notes.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ul></section>';
+    return h;
   }
   function viewHome() {
     var cr = cmpRange(), has = !!cr;
@@ -212,26 +241,6 @@
     h += chartSvg(cur, prev, ctx ? hlRange(cur) : null);
     h += '<span class="note">선은 실매출(왼쪽 눈금), 막대는 스토어 광고비(네이버SA + 메타 + 애드부스트)입니다. 차트에 마우스를 올리면 그 날짜의 값이 보입니다.</span></section>';
 
-    var cmpEmpty = has && cr.to < DATA.first; // 비교 기간이 데이터 시작일보다 앞이면 비교할 값이 없다
-    var sigs = has && !cmpEmpty ? C.signals(DATA, { from: S.from, to: S.to }, cr, sc, sp) : [];
-    h += '<section class="card grow1" aria-label="확인할 것"><div class="card-h"><h2>확인할 것</h2><span class="hint">평소와 다른 것만 최대 3개</span></div>';
-    if (!has) h += '<span class="note">비교 기간을 켜면 이전과 달라진 점을 찾아 보여줍니다.</span>';
-    else if (cmpEmpty) h += '<span class="note">비교 기간(' + dot(cr.from) + ' ~ ' + dot(cr.to) + ')에는 데이터가 없어 비교할 수 없습니다.</span>';
-    else if (!sigs.length) h += '<span class="note">이전 기간과 비교해 크게 달라진 것이 없습니다.</span>';
-    sigs.forEach(function (g) {
-      var t = g.level === 'up' ? ['up-t', '상승'] : g.level === 'down' ? ['down-t', '하락'] : ['warn-t', '주의'];
-      h += '<div class="sig"><span class="tag ' + t[0] + '">' + t[1] + '</span><div><b>' + esc(g.title) + '</b><span>' + esc(g.desc) + '</span></div></div>';
-    });
-    h += '</section></div>';
-
-    h += '<div class="row">';
-    h += '<section class="card grow1" aria-label="광고 효율"><h2>광고 효율</h2>';
-    h += '<div><span class="note">톰토미스토어 ROAS (네이버 순매출 ÷ 스토어 광고비)</span><div class="big num">' + (sc.storeRoas === null ? '-' : Math.round(sc.storeRoas * 100).toLocaleString('ko-KR') + '%') + '</div>';
-    h += '<span class="note">광고비 ' + won(sc.adStore) + '원 (SA ' + won(sc.adSa) + ' / 메타 ' + won(sc.adMeta) + (sc.adBoost ? ' / 애드부스트 ' + won(sc.adBoost) : '') + ')';
-    if (has && sp.storeRoas !== null) h += ', 이전 ROAS ' + Math.round(sp.storeRoas * 100).toLocaleString('ko-KR') + '%';
-    h += '</span><br><span class="note">메타 CTR ' + (sc.metaCtr === null ? '-' : (sc.metaCtr * 100).toFixed(2) + '%') + ' (메타는 전환이 네이버에서 일어나 ROAS 대신 CTR로 봅니다)</span></div>';
-    h += '<div class="ref"><b>참고 숫자 (실매출 아님)</b><span>쿠팡애즈 ROAS ' + (sc.coupAdRoas === null ? '-' : Math.round(sc.coupAdRoas * 100).toLocaleString('ko-KR') + '%') + ', 광고비 ' + won(sc.coupAdCost) + '원, 전환매출 ' + won(sc.coupAdRev) + '원</span></div></section>';
-
     h += '<section class="card grow1" aria-label="판매 SKU 순위"><div class="card-h"><h2>판매 SKU 순위</h2><span class="hint">네이버, 순 수량</span></div>';
     if (!DATA.skuMap.length || !DATA.orders.length) h += '<span class="note">주문조회 파일과 매핑표가 올라오면 표시됩니다.</span>';
     else {
@@ -243,6 +252,22 @@
       });
       h += '<span class="note">주문일 기준, 취소/반품 제외. 세트는 구성품으로 나눠 셉니다.</span>';
     }
+    h += '</section>';
+    h += '</div>';
+
+    h += '<div class="row">';
+    h += adDonutHtml(sc, has ? sp : null);
+
+    var cmpEmpty = has && cr.to < DATA.first; // 비교 기간이 데이터 시작일보다 앞이면 비교할 값이 없다
+    var sigs = has && !cmpEmpty ? C.signals(DATA, { from: S.from, to: S.to }, cr, sc, sp) : [];
+    h += '<section class="card grow1" aria-label="확인할 것"><div class="card-h"><h2>확인할 것</h2><span class="hint">평소와 다른 것만 최대 3개</span></div>';
+    if (!has) h += '<span class="note">비교 기간을 켜면 이전과 달라진 점을 찾아 보여줍니다.</span>';
+    else if (cmpEmpty) h += '<span class="note">비교 기간(' + dot(cr.from) + ' ~ ' + dot(cr.to) + ')에는 데이터가 없어 비교할 수 없습니다.</span>';
+    else if (!sigs.length) h += '<span class="note">이전 기간과 비교해 크게 달라진 것이 없습니다.</span>';
+    sigs.forEach(function (g) {
+      var t = g.level === 'up' ? ['up-t', '상승'] : g.level === 'down' ? ['down-t', '하락'] : ['warn-t', '주의'];
+      h += '<div class="sig"><span class="tag ' + t[0] + '">' + t[1] + '</span><div><b>' + esc(g.title) + '</b><span>' + esc(g.desc) + '</span></div></div>';
+    });
     h += '</section>';
 
     var hl = C.health(DATA, today());
