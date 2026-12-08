@@ -207,7 +207,7 @@
     notes.push('전체 광고 ROAS = (네이버 순매출 + 쿠팡애즈 전환매출) ÷ 광고비 합계' + (sp && totRoas(sp) !== null ? ', 비교 기간 ' + pc(totRoas(sp)) : ''));
     notes.push('톰토미스토어 ROAS ' + pc(sc.storeRoas) + ' (네이버 순매출 ÷ SA + 메타' + (sc.adBoost ? ' + 애드부스트' : '') + ')' + (sp && sp.storeRoas !== null ? ', 비교 기간 ' + pc(sp.storeRoas) : ''));
     notes.push('쿠팡애즈 ROAS ' + pc(sc.coupAdRoas) + ' (전환매출 ' + n0(sc.coupAdRev) + '원, 쿠팡애즈가 잡은 숫자라 실매출과 다름)');
-    notes.push('메타 CTR ' + (sc.metaCtr === null ? '-' : (sc.metaCtr * 100).toFixed(2) + '%') + ' (메타 전환은 네이버에서 일어나 ROAS 대신 CTR로 봄)');
+    notes.push('메타 CTR ' + (sc.metaCtr === null ? '-' : (sc.metaCtr * 100).toFixed(1) + '%') + ' (메타 전환은 네이버에서 일어나 ROAS 대신 CTR로 봄)');
     h += '<ul class="fnote">' + notes.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ul></section>';
     return h;
   }
@@ -238,7 +238,7 @@
     h += '<div class="scroll"><table class="tbl hcr"><thead><tr><th scope="col">채널</th><th scope="col">소재</th><th scope="col" class="r">광고비</th><th scope="col" class="r">노출</th><th scope="col" class="r">클릭</th><th scope="col" class="r">전환</th><th scope="col" class="r">ROAS / CTR</th><th scope="col" class="r">CPC</th></tr></thead><tbody>';
     pg.rows.forEach(function (o) {
       var img = o.ch === 'meta' ? MT.imgs[o.adId] : o.code ? IA.imgs[o.code] : '', c = ACH[o.ch];
-      var perf = o.ch === 'meta' ? (o.ctr === null ? '-' : 'CTR ' + (o.ctr * 100).toFixed(2) + '%') : (o.roas === null ? '-' : Math.round(o.roas * 100).toLocaleString('ko-KR') + '%');
+      var perf = o.ch === 'meta' ? (o.ctr === null ? '-' : 'CTR ' + (o.ctr * 100).toFixed(1) + '%') : (o.roas === null ? '-' : Math.round(o.roas * 100).toLocaleString('ko-KR') + '%');
       h += '<tr><td><span class="chtag hc-' + o.ch + '">' + c[0] + '</span></td><td><div class="hcr-ad">' + (img ? '<img class="ithumb" src="' + esc(img) + '" alt="' + esc(o.name) + '" data-big="1" tabindex="0">' : '<span class="ithumb none hcr-noimg" aria-label="이미지 없음">' + (o.ch === 'sa' && /파워링크/.test(o.name) ? '글' : '–') + '</span>') + '<div><b title="' + esc(o.name) + '">' + esc(o.name) + '</b><small>' + esc(o.sub) + '</small></div></div></td>';
       h += '<td class="r num">' + n0(o.cost) + '</td><td class="r num">' + n0(o.imp) + '</td><td class="r num">' + n0(o.clicks) + '</td><td class="r num">' + (o.conv === null ? '<span class="zero">-</span>' : n0(o.conv)) + '</td><td class="r num"><b>' + perf + '</b></td><td class="r num">' + (o.cpc === null ? '-' : n0(o.cpc)) + '</td></tr>';
     });
@@ -496,7 +496,7 @@
 
   /* ───────── 광고 ───────── */
   var MEDIA = [['store', '스토어 광고 전체'], ['sa', '네이버SA'], ['meta', '메타'], ['coupang', '쿠팡애즈 (참고)'], ['boost', '애드부스트']]; // 애드부스트는 집행 중단(2026-11 예영)이라 맨 뒤
-  function pct1(v) { return v === null ? '-' : (v * 100).toFixed(2) + '%'; }
+  function pct1(v) { return v === null ? '-' : (v * 100).toFixed(1) + '%'; }
   function roasText(v) { return v === null ? '-' : n0(v * 100) + '%'; }
   // 매체별 표 구성: [열 이름, 값 함수, 표시 방식, 강조]. 화면 표와 CSV가 함께 쓴다.
   function adsColumns(md) {
@@ -515,7 +515,7 @@
   }
   function fmtBy(v, kind) {
     if (v === null || v === undefined) return '-';
-    if (kind === 'p') return (v * 100).toFixed(2) + '%';
+    if (kind === 'p') return (v * 100).toFixed(1) + '%';
     if (kind === 'r') return n0(v * 100) + '%';
     return n0(v);
   }
@@ -702,7 +702,7 @@
       var items = keys.map(function (k) { var a = MA.list.filter(function (x) { return x.key === k; })[0]; return { id: k, name: metaName(a) }; });
       function ser(field) { var o = {}; keys.forEach(function (k) { var m = {}; C.metaDaily(DATA, k, S.from, S.to, MA.basis).forEach(function (r) { m[r.d] = r; }); o[k] = labels.map(function (d) { var r = m[d]; return !r ? 0 : field === 'ctr' ? (r.ctr === null ? 0 : r.ctr * 100) : r[field]; }); }); return o; }
       h += '<section class="card" aria-label="고른 소재 추이"><div class="card-h"><h2>고른 소재 추이</h2><span class="hint">일 단위, 조회 기간</span><button type="button" class="chip" data-act="mselclear">고른 것 지우기</button></div>';
-      h += '<h3 class="plh">' + lk + 'CTR (%)</h3>' + multiLine({ labels: labels, unit: 'day', series: ser('ctr'), fmt: function (v) { return v.toFixed(2) + '%'; }, aria: '고른 소재의 CTR 추이' }, items);
+      h += '<h3 class="plh">' + lk + 'CTR (%)</h3>' + multiLine({ labels: labels, unit: 'day', series: ser('ctr'), fmt: function (v) { return v.toFixed(1) + '%'; }, aria: '고른 소재의 CTR 추이' }, items);
       h += '<h3 class="plh">광고비 (원)</h3>' + multiLine({ labels: labels, unit: 'day', series: ser('cost'), aria: '고른 소재의 광고비 추이' }, items);
       h += '<span class="note">광고를 안 한 날은 0으로 그립니다.</span></section>';
     }

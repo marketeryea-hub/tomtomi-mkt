@@ -507,7 +507,7 @@ button.brand:hover { background: var(--accent-soft); }
 button.brand:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* 온라인 매출실적: 제목과 글씨 키움, 당해/전년도 막대 색 */
-.card.pace .card-h h2 { font-size: 20px; }
+.card.pace .card-h h2 { font-size: 26px; }
 .pace-row { grid-template-columns: 170px 1fr 170px; }
 .pace-l b { font-size: 16px; }
 .pace-l small { font-size: 13px; }
