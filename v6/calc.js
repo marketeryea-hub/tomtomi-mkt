@@ -899,7 +899,8 @@
     var out = [], mst = itemMaster(data);
     function fin(o) { o.ctr = o.imp > 0 ? o.clicks / o.imp : null; o.cpc = o.clicks > 0 ? o.cost / o.clicks : null; o.roas = o.rev !== null && o.cost > 0 ? o.rev / o.cost : null; return o; }
     var mt = metaAds(data, from, to);
-    mt.list.forEach(function (a) { if (!(a.cost > 0 || a.imp > 0) || !a.ad) return; // 소재 이름 없는 옛 합계 기록은 미리보기에서 뺀다 out.push({ ch: 'meta', key: 'M:' + a.key, adId: a.adId || '', code: '', name: a.ad || a.set || '(소재 구분 없는 옛 기록)', sub: a.camp || (a.ad ? a.set : '') || '', cost: a.cost, imp: a.imp, clicks: a.link, conv: null, rev: null, ctr: a.ctr, cpc: a.cpc, roas: null }); });
+    // 소재 이름 없는 옛 합계 기록은 미리보기에서 뺀다
+    mt.list.forEach(function (a) { if (!(a.cost > 0 || a.imp > 0) || !a.ad) return; out.push({ ch: 'meta', key: 'M:' + a.key, adId: a.adId || '', code: '', name: a.ad || a.set || '(소재 구분 없는 옛 기록)', sub: a.camp || (a.ad ? a.set : '') || '', cost: a.cost, imp: a.imp, clicks: a.link, conv: null, rev: null, ctr: a.ctr, cpc: a.cpc, roas: null }); });
     var pc = pageCodes(data), sa = {};
     data.adDet.sa.forEach(function (e) {
       if (!inRange(e.d, from, to) || !e.ad) return;
