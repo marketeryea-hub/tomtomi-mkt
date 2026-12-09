@@ -556,3 +556,5 @@ button.brand:focus-visible { outline: 2px solid var(--accent); outline-offset: 2
 .pace-sum small { font-size: 14px; font-weight: 600; margin-left: 2px; color: var(--sub); }
 .tbl.hcr .thsort { background: none; border: 0; padding: 4px 2px; font: inherit; font-weight: 700; color: inherit; cursor: pointer; white-space: nowrap; min-height: 32px; }
 .tbl.hcr .thsort:hover, .tbl.hcr .thsort.on { color: var(--accent-deep); }
+.pace-fill.y { background: #FFC81E; }
+.pace-track:has(.pace-fill.y) .pace-pct.in { color: #4A3600; }

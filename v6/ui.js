@@ -171,16 +171,14 @@
       h += '<span class="pace-pct' + (w > 72 ? ' in' : '') + '" style="left:' + w.toFixed(1) + '%">' + (p === null ? '-' : Math.round(p * 100) + '%' + (p > MAX ? ' ▶' : '')) + '</span></div>';
       return h + '<div class="pace-v num">' + (right ? '<small>' + right + '</small>' : '<b>' + man(r.cur.total) + '</b><small>/ ' + man(r.goal) + '</small>') + '</div></div>';
     }
-    var h = '<section class="card pace" aria-label="이번 달 실적"><div class="card-h"><h2>온라인 매출실적</h2><span class="hint">기준일 ' + dot(P.base) + '. 당월 목표 = 지난달(' + pmo + '월) ' + n0(P.prev.total) + '원, 하루 목표 = 지난달 하루 평균, 전년도 대비 = 작년 1~12월 총매출</span></div>';
+    var h = '<section class="card pace" aria-label="이번 달 실적"><div class="card-h"><h2>온라인 매출실적</h2><span class="hint">기준일 ' + dot(P.base) + '. 당월 목표 = 지난달(' + pmo + '월) ' + n0(P.prev.total) + '원, 하루 목표 = 지난달 하루 평균, 올해 매출 목표 = 작년 1~12월 총매출</span></div>';
     if (!(P.prev.total > 0)) return h + '<p class="note">지난달 매출 기록이 없어 목표를 잡을 수 없어요.</p></section>';
     h += '<div class="pace-body">';
     h += bar('당월누계', mo + '.1 ~ ' + mdot(P.base), P.mtd, 'g', P.pace);
     h += bar('전일실적', mdot(P.yday.d), P.yday, 'b');
     h += bar('당일실적', mdot(P.today.d), P.today, 'o');
-    // 당해누계 = 올해 1.1 ~ 기준일 합계 금액만 (비교 없음)
-    h += '<div class="pace-row ytd"><div class="pace-l"><b>당해누계</b><small>' + P.year + '.1.1 ~ ' + mdot(P.base) + '</small></div><div class="pace-sum num" title="' + esc('네이버 ' + n0(P.ytd.cur.naver) + '원, 쿠팡 입고 ' + n0(P.ytd.cur.coupang) + '원, 기타 ' + n0(P.ytd.cur.other) + '원') + '">' + n0(P.ytd.cur.total) + '<small>원</small></div><div class="pace-v"></div></div>';
-    // 전년도 대비 = 올해 누계 ÷ 작년 1~12월 총매출
-    if (P.lyAllTotal > 0) h += bar('전년도 대비', P.lastYear + '년 총매출 대비 올해 누계', P.lyAll, 't', P.yearPace, P.lastYear + '년 총 ' + man(P.lyAllTotal));
+    // 올해 매출 = 올해 1.1 ~ 기준일 누계 ÷ 작년 1~12월 총매출, 세로 막대 = 올해 지난 만큼
+    if (P.lyAllTotal > 0) h += bar('올해 매출', '1.1 ~ ' + mdot(P.base) + ', ' + P.lastYear + '년 대비', P.lyAll, 'y', P.yearPace);
     h += '<div class="pace-row axis"><div class="pace-l"></div><div class="pace-ticks">' + [0, 0.3, 0.6, 0.9, 1.2].map(function (t) { return '<span style="left:' + (t / MAX * 100) + '%">' + Math.round(t * 100) + '%</span>'; }).join('') + '</div><div class="pace-v"></div></div></div>';
     var ahead = P.mtd.pct - P.pace;
     h += '<p class="note">점선 = 100%(목표만큼). 세로 막대 = 오늘까지 지났어야 할 진도 (당월 ' + Math.round(P.pace * 100) + '%, 연간 ' + Math.round(P.yearPace * 100) + '%). ' + (ahead >= 0 ? '당월 진도보다 <b>' + Math.round(ahead * 100) + '%p 앞서</b> 있어요' : '당월 진도보다 <b class="warn">' + Math.round(-ahead * 100) + '%p 뒤처져</b> 있어요') + '. 지금 속도면 월말 약 <b>' + man(P.forecast) + '원</b> (지난달의 ' + Math.round(P.forecastPct * 100) + '%).</p>';
