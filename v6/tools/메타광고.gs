@@ -209,8 +209,8 @@ function maImages_(limit) {
 
 function maInstallDaily() {
   maRemoveDaily(true);
-  ScriptApp.newTrigger('maDaily').timeBased().everyDays(1).atHour(9).inTimezone(MA_TZ).create();
-  SpreadsheetApp.getUi().alert('매일 아침 9시쯤 최근 3일 메타 광고 성과를 가져와요.\n(메타 숫자는 하루 이틀 뒤에 조금 바뀔 수 있어서 3일씩 다시 가져와요)');
+  ScriptApp.newTrigger('maDaily').timeBased().everyDays(1).atHour(7).inTimezone(MA_TZ).create();
+  SpreadsheetApp.getUi().alert('매일 아침 7시쯤 최근 3일 메타 광고 성과를 가져와요.\n(메타 숫자는 하루 이틀 뒤에 조금 바뀔 수 있어서 3일씩 다시 가져와요)');
 }
 function maRemoveDaily(silent) {
   ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'maDaily') ScriptApp.deleteTrigger(t); });
