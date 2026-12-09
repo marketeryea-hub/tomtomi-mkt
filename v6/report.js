@@ -47,7 +47,7 @@
   function snsLines(online) {
     var crm = online && online.crm; if (!crm) return [];
     var out = [];
-    [['naver', '스마트스토어 알림받기'], ['insta', '인스타그램'], ['tiktok', '틱톡'], ['threads', '스레드']].forEach(function (m) {
+    [['insta', '인스타그램'], ['tiktok', '틱톡'], ['threads', '스레드']].forEach(function (m) {
       var arr = crm[m[0]] || []; if (!arr.length) return;
       var a = arr[arr.length - 1], b = arr.length > 1 ? arr[arr.length - 2] : null, line = '▸ ' + m[1] + ': ' + cnt(a.val) + '명';
       if (b) { var df = a.val - b.val; line += df > 0 ? ' ▲' + cnt(df) : df < 0 ? ' ▼' + cnt(-df) : ' (변동 없음)'; }
