@@ -164,21 +164,23 @@
     var P = C.monthPace(DATA); if (!P) return '';
     var mo = +P.month.slice(5, 7), pmo = +P.prevMonth.slice(5, 7), MAX = 1.2;
     function man(v) { return v >= 100000000 ? (v / 100000000).toFixed(2).replace(/\.?0+$/, '') + '억' : v >= 10000 ? n0(v / 10000) + '만' : n0(v); }
-    function bar(label, sub, r, cls, marker) {
+    function bar(label, sub, r, cls, marker, right) {
       var p = r.pct, w = p === null ? 0 : Math.min(p, MAX) / MAX * 100, tip = '네이버 ' + n0(r.cur.naver) + '원, 쿠팡 입고 ' + n0(r.cur.coupang) + '원, 기타 ' + n0(r.cur.other) + '원';
       var h = '<div class="pace-row"><div class="pace-l"><b>' + label + '</b><small>' + sub + '</small></div><div class="pace-track" title="' + esc(tip) + '"><div class="pace-fill ' + cls + '" style="width:' + w.toFixed(1) + '%"></div>';
       if (marker !== undefined) h += '<span class="pace-mark" style="left:' + (Math.min(marker, MAX) / MAX * 100).toFixed(1) + '%" title="오늘까지 목표 진도 ' + Math.round(marker * 100) + '%"></span>';
       h += '<span class="pace-pct' + (w > 72 ? ' in' : '') + '" style="left:' + w.toFixed(1) + '%">' + (p === null ? '-' : Math.round(p * 100) + '%' + (p > MAX ? ' ▶' : '')) + '</span></div>';
-      return h + '<div class="pace-v num"><b>' + man(r.cur.total) + '</b><small>/ ' + man(r.goal) + '</small></div></div>';
+      return h + '<div class="pace-v num">' + (right ? '<small>' + right + '</small>' : '<b>' + man(r.cur.total) + '</b><small>/ ' + man(r.goal) + '</small>') + '</div></div>';
     }
-    var h = '<section class="card pace" aria-label="이번 달 실적"><div class="card-h"><h2>온라인 매출실적</h2><span class="hint">기준일 ' + dot(P.base) + '. 당월 목표 = 지난달(' + pmo + '월) ' + n0(P.prev.total) + '원, 하루 목표 = 지난달 하루 평균, 당해 목표 = 작년 같은 기간</span></div>';
+    var h = '<section class="card pace" aria-label="이번 달 실적"><div class="card-h"><h2>온라인 매출실적</h2><span class="hint">기준일 ' + dot(P.base) + '. 당월 목표 = 지난달(' + pmo + '월) ' + n0(P.prev.total) + '원, 하루 목표 = 지난달 하루 평균, 전년도 대비 = 작년 1~12월 총매출</span></div>';
     if (!(P.prev.total > 0)) return h + '<p class="note">지난달 매출 기록이 없어 목표를 잡을 수 없어요.</p></section>';
     h += '<div class="pace-body">';
     h += bar('당월누계', mo + '.1 ~ ' + mdot(P.base), P.mtd, 'g', P.pace);
     h += bar('전일실적', mdot(P.yday.d), P.yday, 'b');
     h += bar('당일실적', mdot(P.today.d), P.today, 'o');
-    if (P.lyYtdTotal > 0) h += bar('당해누계', '1.1 ~ ' + mdot(P.base) + ', 작년 같은 기간 대비', P.ytd, 'p');
-    if (P.lyAllTotal > 0) h += bar('전년도 실적', P.lastYear + '년 연간 대비 올해 누계', P.lyAll, 't', P.yearPace);
+    // 당해누계 = 올해 1.1 ~ 기준일 합계 금액만 (비교 없음)
+    h += '<div class="pace-row ytd"><div class="pace-l"><b>당해누계</b><small>' + P.year + '.1.1 ~ ' + mdot(P.base) + '</small></div><div class="pace-sum num" title="' + esc('네이버 ' + n0(P.ytd.cur.naver) + '원, 쿠팡 입고 ' + n0(P.ytd.cur.coupang) + '원, 기타 ' + n0(P.ytd.cur.other) + '원') + '">' + n0(P.ytd.cur.total) + '<small>원</small></div><div class="pace-v"></div></div>';
+    // 전년도 대비 = 올해 누계 ÷ 작년 1~12월 총매출
+    if (P.lyAllTotal > 0) h += bar('전년도 대비', P.lastYear + '년 총매출 대비 올해 누계', P.lyAll, 't', P.yearPace, P.lastYear + '년 총 ' + man(P.lyAllTotal));
     h += '<div class="pace-row axis"><div class="pace-l"></div><div class="pace-ticks">' + [0, 0.3, 0.6, 0.9, 1.2].map(function (t) { return '<span style="left:' + (t / MAX * 100) + '%">' + Math.round(t * 100) + '%</span>'; }).join('') + '</div><div class="pace-v"></div></div></div>';
     var ahead = P.mtd.pct - P.pace;
     h += '<p class="note">점선 = 100%(목표만큼). 세로 막대 = 오늘까지 지났어야 할 진도 (당월 ' + Math.round(P.pace * 100) + '%, 연간 ' + Math.round(P.yearPace * 100) + '%). ' + (ahead >= 0 ? '당월 진도보다 <b>' + Math.round(ahead * 100) + '%p 앞서</b> 있어요' : '당월 진도보다 <b class="warn">' + Math.round(-ahead * 100) + '%p 뒤처져</b> 있어요') + '. 지금 속도면 월말 약 <b>' + man(P.forecast) + '원</b> (지난달의 ' + Math.round(P.forecastPct * 100) + '%).</p>';
@@ -234,15 +236,25 @@
     var h = '<section class="card grow2" aria-label="광고 소재 미리보기"><div class="card-h"><h2>광고 소재 미리보기</h2><span class="hint">조회 기간, 광고비 많은 순</span></div>';
     h += '<div class="aipick hcr-f">' + [['all', '전체'], ['meta', '메타'], ['sa', '네이버 SA'], ['coupang', '쿠팡애즈']].map(function (x) { return '<button type="button" class="chip' + (f === x[0] ? ' on' : '') + '" data-act="hcrch" data-key="' + x[0] + '" aria-pressed="' + (f === x[0]) + '">' + x[1] + ' <small>' + (cnt[x[0]] || 0) + '</small></button>'; }).join('') + '</div>';
     if (!list.length) return h + '<p class="note">이 기간에 소재 단위 광고 기록이 없습니다.</p></section>';
-    var pg = pageOf(list, 6, 'hcrpage');
-    h += '<div class="scroll"><table class="tbl hcr"><thead><tr><th scope="col">채널</th><th scope="col">소재</th><th scope="col" class="r">광고비</th><th scope="col" class="r">노출</th><th scope="col" class="r">클릭</th><th scope="col" class="r">전환</th><th scope="col" class="r">ROAS / CTR</th><th scope="col" class="r">CPC</th></tr></thead><tbody>';
-    pg.rows.forEach(function (o) {
+    // 정렬: 칸 이름을 누를 때마다 내림차순 → 오름차순 → 해제(광고비 많은 순). 값이 없는 줄은 늘 맨 아래
+    var so = S.hcrSort || null;
+    function sv(o, k) { return k === 'perf' ? (o.ch === 'meta' ? o.ctr : o.roas) : o[k]; }
+    if (so) list = list.slice().sort(function (a, b) { var x = sv(a, so.k), y = sv(b, so.k); if (x === null || x === undefined) return (y === null || y === undefined) ? 0 : 1; if (y === null || y === undefined) return -1; return so.dir === 'asc' ? x - y : y - x; });
+    var size = [5, 10, 15, 20, 25].indexOf(+S.hcrSize) >= 0 ? +S.hcrSize : 5, pages = Math.max(1, Math.ceil(list.length / size));
+    if (!(S.hcrpage >= 0)) S.hcrpage = 0; if (S.hcrpage >= pages) S.hcrpage = pages - 1;
+    var rows = list.slice(S.hcrpage * size, (S.hcrpage + 1) * size);
+    function th(k, label) { var on = so && so.k === k, ar = on ? (so.dir === 'asc' ? ' ▲' : ' ▼') : ''; return '<th scope="col" class="r" aria-sort="' + (on ? (so.dir === 'asc' ? 'ascending' : 'descending') : 'none') + '"><button type="button" class="thsort' + (on ? ' on' : '') + '" data-act="hcrsort" data-key="' + k + '" title="누를 때마다 내림차순, 오름차순, 해제">' + label + ar + '</button></th>'; }
+    h += '<div class="scroll"><table class="tbl hcr"><thead><tr><th scope="col">채널</th><th scope="col">소재</th>' + th('cost', '광고비') + th('imp', '노출') + th('clicks', '클릭') + th('conv', '전환') + th('perf', 'ROAS / CTR') + th('cpc', 'CPC') + '</tr></thead><tbody>';
+    rows.forEach(function (o) {
       var img = o.ch === 'meta' ? MT.imgs[o.adId] : o.code ? IA.imgs[o.code] : '', c = ACH[o.ch];
       var perf = o.ch === 'meta' ? (o.ctr === null ? '-' : 'CTR ' + (o.ctr * 100).toFixed(1) + '%') : (o.roas === null ? '-' : Math.round(o.roas * 100).toLocaleString('ko-KR') + '%');
       h += '<tr><td><span class="chtag hc-' + o.ch + '">' + c[0] + '</span></td><td><div class="hcr-ad">' + (img ? '<img class="ithumb" src="' + esc(img) + '" alt="' + esc(o.name) + '" data-big="1" tabindex="0">' : '<span class="ithumb none hcr-noimg" aria-label="이미지 없음">' + (o.ch === 'sa' && /파워링크/.test(o.name) ? '글' : '–') + '</span>') + '<div><b title="' + esc(o.name) + '">' + esc(o.name) + '</b><small>' + esc(o.sub) + '</small></div></div></td>';
       h += '<td class="r num">' + n0(o.cost) + '</td><td class="r num">' + n0(o.imp) + '</td><td class="r num">' + n0(o.clicks) + '</td><td class="r num">' + (o.conv === null ? '<span class="zero">-</span>' : n0(o.conv)) + '</td><td class="r num"><b>' + perf + '</b></td><td class="r num">' + (o.cpc === null ? '-' : n0(o.cpc)) + '</td></tr>';
     });
-    h += '</tbody></table></div>' + pagerHtml(pg, list);
+    h += '</tbody></table></div>';
+    h += '<div class="pager"><label class="psize"><select data-act="hcrsize" aria-label="한 번에 볼 소재 수">' + [5, 10, 15, 20, 25].map(function (n) { return '<option value="' + n + '"' + (size === n ? ' selected' : '') + '>' + n + '줄씩 보기</option>'; }).join('') + '</select></label>';
+    if (so) h += '<button type="button" class="chip" data-act="hcrsort" data-key="">정렬 해제</button>';
+    h += '<span class="pnav"><button type="button" class="chip" data-act="page" data-key="newer" data-field="hcrpage"' + (S.hcrpage === 0 ? ' disabled' : '') + '>‹ 이전</button><span class="num">' + (S.hcrpage + 1) + ' / ' + pages + ' <small>(전체 ' + list.length + '개)</small></span><button type="button" class="chip" data-act="page" data-key="older" data-field="hcrpage"' + (S.hcrpage >= pages - 1 ? ' disabled' : '') + '>다음 ›</button></span></div>';
     h += '<p class="note">메타는 전환이 네이버 스토어에서 일어나 ROAS 대신 CTR(링크 클릭 기준)로 봐요. 쿠팡애즈는 광고한 상품 기준이고, 전환에는 그 광고로 다른 상품이 팔린 것도 들어가요. 자세한 건 광고 메뉴에서.</p>';
     return h + '</section>';
   }
@@ -3352,6 +3364,7 @@
     if (act === 'pitemdel') { if (PR.form) PR.form.items = PR.form.items.filter(function (c) { return c !== key; }); render(); return; }
     if (act === 'slkind') { SL.kind = key; SL.edited = false; SL.msg = ''; SL.key = ''; render(); return; }
     if (act === 'hcrch') { S.hcrCh = key; S.hcrpage = 0; render(); return; }
+    if (act === 'hcrsort') { var cs = S.hcrSort; S.hcrSort = !key ? null : !cs || cs.k !== key ? { k: key, dir: 'desc' } : cs.dir === 'desc' ? { k: key, dir: 'asc' } : null; S.hcrpage = 0; render(); return; }
     if (act === 'slreload') { if (!SL.onlineLoading) { SL.online = null; render(); } return; }
     if (act === 'slreset') { SL.edited = false; SL.key = ''; SL.msg = ''; render(); return; }
     if (act === 'slcopy') { var te = document.querySelector('textarea[data-act="sltext"]'); if (te) SL.text = te.value; copyText(SL.text).then(function (ok) { SL.msg = ok ? '복사했습니다. 슬랙에 붙여넣으면 됩니다.' : '복사하지 못했습니다. 문구를 직접 선택해서 복사해 주세요.'; render(); }); return; }
@@ -3438,6 +3451,7 @@
     if (!el.matches('input[data-act], select[data-act]')) return;
     var act = el.getAttribute('data-act'), v = el.value;
     if (act === 'aiq' || act === 'pq' || act === 'plq' || act === 'iaq' || act === 'spq') return;
+    if (act === 'hcrsize') { S.hcrSize = +v; S.hcrpage = 0; render(); return; }
     if (act === 'psize') { S.psize = PSIZES.indexOf(+v) >= 0 ? +v : 10; PFIELDS.forEach(function (f) { S[f] = 0; }); save(); render(); return; } // 검색칸에서 포커스가 빠질 때 목록을 다시 그리면 누르던 결과가 사라져 클릭이 무시된다
     if (act === 'mpsq' || act === 'mpq') return; // 매핑 검색칸도 input 이벤트로만 받는다 (포커스가 빠질 때 다시 그리면 누르던 후보가 사라진다)
     if (act === 'q') return; // 검색어는 input 이벤트로만 받는다 (다시 그릴 때 옛 검색칸의 change가 지운 검색어를 되살리지 않게)
