@@ -40,6 +40,7 @@ function flDaily() {
   if (!n) { flLog_('실패', 0, memo.join(' / ')); return; }
   try { flWrite_(got); }
   catch (e) { flLog_('실패', 0, '시트에 못 적음: ' + String(e && e.message || e).slice(0, 150) + ' (권한 문제면 appsscript.json에 spreadsheets 권한 필요)'); return; }
+  try { CacheService.getScriptCache().remove('FL_WEB'); } catch (e) { /* 괜찮음 */ }
   var txt = Object.keys(got).map(function (k) { return k + ' ' + got[k]; }).join(', ');
   flLog_(memo.length ? '일부 실패' : '성공', n, txt + (memo.length ? ' / ' + memo.join(' / ') : ''));
 }
@@ -132,6 +133,14 @@ function flLog_(status, count, memo) {
  * 온라인 대시보드 시트 '시트1'의 최근 90줄에서 INSTA, TIKTOK, THREADS 숫자만 돌려준다 (빈칸은 건너뜀)
  */
 function flWebData() {
+  // 다른 시트를 여는 게 느려서(2~5초) 결과를 1시간 보관해 둔다. 매일 기록(flDaily)이 끝나면 보관본을 지운다
+  var cache = CacheService.getScriptCache(), hit = cache.get('FL_WEB');
+  if (hit) { try { return JSON.parse(hit); } catch (e) { /* 다시 읽음 */ } }
+  var out = flWebRead_();
+  try { cache.put('FL_WEB', JSON.stringify(out), 3600); } catch (e) { /* 너무 크면 보관 안 함 */ }
+  return out;
+}
+function flWebRead_() {
   var sh = SpreadsheetApp.openById(FL_SHEET_ID).getSheetByName(FL_TAB);
   var last = sh.getLastRow(); if (last < 2) return {};
   var lastCol = Math.max(sh.getLastColumn(), 5), head = sh.getRange(1, 1, 1, lastCol).getValues()[0].map(function (h) { return String(h).trim().toUpperCase(); });

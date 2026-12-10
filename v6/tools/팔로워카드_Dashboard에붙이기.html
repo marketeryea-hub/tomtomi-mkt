@@ -68,9 +68,16 @@
   }
   // 필터를 바꿔 화면이 다시 그려지면서 카드가 사라지면 다시 붙인다
   setInterval(function () { if (DATA && !document.getElementById('flw')) { tries = 0; place(); } }, 1500);
+  // 지난번 숫자를 이 브라우저에 보관해 두고 화면을 열자마자 먼저 보여 준 뒤, 새 숫자가 오면 바꾼다
+  function saved() { try { return JSON.parse(localStorage.getItem('flw_cache') || 'null'); } catch (e) { return null; } }
   function load() {
+    var old = saved(); if (old) draw(old);
     if (!(window.google && google.script && google.script.run)) return;
-    google.script.run.withSuccessHandler(draw).withFailureHandler(function () { /* 못 읽으면 카드 없이 둔다 */ }).flWebData();
+    google.script.run.withSuccessHandler(function (d) {
+      try { localStorage.setItem('flw_cache', JSON.stringify(d)); } catch (e) { /* 보관 못 해도 괜찮음 */ }
+      var box = document.getElementById('flw'); if (box) box.remove();
+      draw(d);
+    }).withFailureHandler(function () { /* 못 읽으면 카드 없이 둔다 */ }).flWebData();
   }
   // 갤러리가 먼저 그려진 뒤에 붙도록 잠깐 기다린다
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { load(); }); else load();
