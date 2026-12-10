@@ -27,7 +27,7 @@
     lines.push('📎 대시보드: ' + DASHBOARD_URL);
     return lines.join('\n');
   }
-  // 품목 TOP: 모든 채널 합 매출 (네이버 순매출 배분 + 쿠팡 입고 + 기타마켓)
+  // 품목 TOP: 모든 채널 합 매출 (네이버 순매출 배분 + 쿠팡로켓 + 기타마켓)
   function topItems(data, from, to, n) {
     var X = C.items(data, from, to), list = [];
     Object.keys(X.rows).forEach(function (c) {
@@ -68,7 +68,7 @@
     }
     L.push('*💰 매출*');
     L.push('▸ 실매출 ' + won(s.total) + (p ? ' (' + chg(s.total, p.total) + ')' : ''));
-    L.push('  ↳ 네이버 순매출 ' + won(s.naverNet) + (p ? ' (' + chg(s.naverNet, p.naverNet) + ')' : '') + ' / 쿠팡 입고 ' + won(s.coupang) + ' / 기타마켓 ' + won(s.other));
+    L.push('  ↳ 네이버 순매출 ' + won(s.naverNet) + (p ? ' (' + chg(s.naverNet, p.naverNet) + ')' : '') + ' / 쿠팡로켓 ' + won(s.coupang) + ' / 기타마켓 ' + won(s.other));
     L.push('▸ 네이버 주문 ' + cnt(s.naverOrders) + '건' + (p ? ' (' + chg(s.naverOrders, p.naverOrders) + ')' : ''));
     if (days > 1) L.push('▸ 일평균 실매출 ' + won(s.total / days));
     L.push('');
@@ -107,7 +107,7 @@
     L.push('');
     L.push('*💰 매출*');
     L.push('▸ 실매출 ' + won(s.total) + ' (' + chg(s.total, p.total) + ')');
-    L.push('  ↳ 네이버 순매출 ' + won(s.naverNet) + ' (' + chg(s.naverNet, p.naverNet) + ') / 쿠팡 입고 ' + won(s.coupang) + ' (' + chg(s.coupang, p.coupang) + ') / 기타마켓 ' + won(s.other));
+    L.push('  ↳ 네이버 순매출 ' + won(s.naverNet) + ' (' + chg(s.naverNet, p.naverNet) + ') / 쿠팡로켓 ' + won(s.coupang) + ' (' + chg(s.coupang, p.coupang) + ') / 기타마켓 ' + won(s.other));
     L.push('▸ 일평균 실매출 ' + won(s.total / 7));
     L.push('');
     L.push('*📣 광고*');
@@ -148,7 +148,7 @@
     L.push('*💰 매출*');
     L.push('▸ 실매출 ' + won(s.total) + ' (' + chg(s.total, p.total) + ')');
     L.push('  ↳ 네이버 순매출 ' + won(s.naverNet) + ' (' + chg(s.naverNet, p.naverNet) + ') / 기타마켓 ' + won(s.other) + ' (' + chg(s.other, p.other) + ')');
-    L.push('  ↳ 쿠팡 입고 (B2B) ' + won(s.coupang) + ' (' + chg(s.coupang, p.coupang) + ')');
+    L.push('  ↳ 쿠팡로켓 (B2B) ' + won(s.coupang) + ' (' + chg(s.coupang, p.coupang) + ')');
     L.push('▸ 네이버 주문 ' + cnt(s.naverOrders) + '건 (' + chg(s.naverOrders, p.naverOrders) + ')');
     L.push('');
     L.push('*📣 광고비*');

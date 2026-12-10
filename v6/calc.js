@@ -5,8 +5,8 @@
  *
  * 숫자 정의 (v6 전체 공통)
  *  - 네이버 순매출 = 총 판매금액 - 환불. 환불은 환불이 처리된 날짜에 잡힌다.
- *  - 쿠팡 입고 = B2B 납품 공급가액. 쿠팡 광고 전환매출은 실매출이 아니다(참고 숫자).
- *  - 실매출 = 네이버 순매출 + 쿠팡 입고 + 기타마켓
+ *  - 쿠팡로켓 = B2B 납품 공급가액. 쿠팡 광고 전환매출은 실매출이 아니다(참고 숫자).
+ *  - 실매출 = 네이버 순매출 + 쿠팡로켓 + 기타마켓
  *  - 스토어 광고비 = 네이버SA + 메타 + 애드부스트
  *  - 스토어 ROAS = 네이버 순매출 / 스토어 광고비
  */
@@ -68,7 +68,7 @@
       out.naverProd.push({ d: d, prodId: String(e.prodId || e.pid || ''), name: String(e.name || ''), orders: num(e.o || e.orders), qty: num(e.qty), net: num(e.rev) });
     });
 
-    // 쿠팡 입고: 2026-03-24~04-15 구간은 div 대신 type, wh 대신 center로 저장돼 있음
+    // 쿠팡로켓: 2026-03-24~04-15 구간은 div 대신 type, wh 대신 center로 저장돼 있음
     (raw.coupStock || []).forEach(function (e) {
       var d = normDate(e && e.d); if (!d) return;
       var div = e.div || e.type || '';
@@ -355,7 +355,7 @@
     rows.forEach(function (o) { FULL_FIELDS.forEach(function (f) { t[f] += o[f]; }); });
     return t;
   }
-  // 쿠팡 입고 상위 품목
+  // 쿠팡로켓 상위 품목
   function coupangTop(data, from, to) {
     var m = {};
     data.coupang.forEach(function (e) {
@@ -748,7 +748,7 @@
   /* ───────── 상품 보기: 고른 품목이 어디서, 언제, 얼마나 팔렸나 ─────────
    * itemTrend: 날짜 묶음(일/주/월)마다 items()를 불러 품목 × 채널의 수량, 매출 (네이버 배분 규칙이 다른 화면과 같도록)
    * itemOther: 기타몰을 몰별로
-   * itemDays: 하루 단위 수량 (주문 줄 기준). 한 주문(한 줄)에 BULK_QTY개 이상이면 대량 주문으로 표시. 쿠팡 입고는 원래 묶음 납품이라 대량 표시를 하지 않는다
+   * itemDays: 하루 단위 수량 (주문 줄 기준). 한 주문(한 줄)에 BULK_QTY개 이상이면 대량 주문으로 표시. 쿠팡로켓는 원래 묶음 납품이라 대량 표시를 하지 않는다
    */
   function trendBuckets(from, to, unit) {
     var out = [], d = from;
@@ -1018,7 +1018,7 @@
 
   /* ───────── 광고 계획 (작년 실적을 근거로 예산 ↔ 판매 계산) ─────────
    * 가정: 1개 파는 데 드는 광고비(광고비 ÷ 광고 판매)가 기준 기간과 같다. 예산을 크게 늘리면 실제 효율은 떨어지므로 예측이 아니라 계산이다.
-   * 전체 판매는 매체에 맞는 채널만 본다: 쿠팡애즈 = 쿠팡 입고, 네이버 SA = 네이버, 전체 = 세 채널 합.
+   * 전체 판매는 매체에 맞는 채널만 본다: 쿠팡애즈 = 쿠팡로켓, 네이버 SA = 네이버, 전체 = 세 채널 합.
    * 범위: 기준 기간을 7일씩 끊어 1개당 광고비가 가장 좋았던 주 ~ 나빴던 주.
    */
   function adPlanRef(data, key, md, from, to) {
@@ -1384,7 +1384,7 @@
         desc: Math.round(sPrev.storeRoas * 100) + '%에서 ' + Math.round(sCur.storeRoas * 100) + '%로' });
     }
     // 3) 채널별 매출이 30% 이상 움직였을 때 (이전 기간 10만원 이상일 때만)
-    [['naverNet', '네이버 순매출'], ['coupang', '쿠팡 입고'], ['other', '기타마켓']].forEach(function (c) {
+    [['naverNet', '네이버 순매출'], ['coupang', '쿠팡로켓'], ['other', '기타마켓']].forEach(function (c) {
       var a = sCur[c[0]], b = sPrev[c[0]];
       if (b < 100000 && a < 100000) return;
       var d = delta(a, b);

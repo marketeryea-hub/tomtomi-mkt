@@ -165,7 +165,7 @@
     var mo = +P.month.slice(5, 7), pmo = +P.prevMonth.slice(5, 7), MAX = 1.2;
     function man(v) { return v >= 100000000 ? (v / 100000000).toFixed(2).replace(/\.?0+$/, '') + '억' : v >= 10000 ? n0(v / 10000) + '만' : n0(v); }
     function bar(label, sub, r, cls, marker, right) {
-      var p = r.pct, w = p === null ? 0 : Math.min(p, MAX) / MAX * 100, tip = '네이버 ' + n0(r.cur.naver) + '원, 쿠팡 입고 ' + n0(r.cur.coupang) + '원, 기타 ' + n0(r.cur.other) + '원';
+      var p = r.pct, w = p === null ? 0 : Math.min(p, MAX) / MAX * 100, tip = '네이버 ' + n0(r.cur.naver) + '원, 쿠팡로켓 ' + n0(r.cur.coupang) + '원, 기타 ' + n0(r.cur.other) + '원';
       var h = '<div class="pace-row"><div class="pace-l"><b>' + label + '</b><small>' + sub + '</small></div><div class="pace-track" title="' + esc(tip) + '"><div class="pace-fill ' + cls + '" style="width:' + w.toFixed(1) + '%"></div>';
       if (marker !== undefined) h += '<span class="pace-mark" style="left:' + (Math.min(marker, MAX) / MAX * 100).toFixed(1) + '%" title="오늘까지 목표 진도 ' + Math.round(marker * 100) + '%"></span>';
       h += '<span class="pace-pct' + (w > 72 ? ' in' : '') + '" style="left:' + w.toFixed(1) + '%">' + (p === null ? '-' : Math.round(p * 100) + '%' + (p > MAX ? ' ▶' : '')) + '</span></div>';
@@ -266,13 +266,13 @@
     var h = '';
 
     h += paceHtml();
-    h += '<section aria-label="실매출"><div class="sec-h"><h2>실매출</h2><span>톰토미에 실제로 들어온 돈 (네이버 순매출 + 쿠팡 입고 + 기타마켓)</span></div><div class="kpis">';
+    h += '<section aria-label="실매출"><div class="sec-h"><h2>실매출</h2><span>톰토미에 실제로 들어온 돈 (네이버 순매출 + 쿠팡로켓 + 기타마켓)</span></div><div class="kpis">';
     function kpi(label, cur, prev, main) {
       return '<div class="kpi' + (main ? ' main-kpi' : '') + '"><span class="lab">' + label + '</span><span class="val num">' + won(cur) + '<small>원</small></span>' + deltaHtml(cur, prev, has) + '</div>';
     }
     h += kpi('실매출 합계', sc.total, has ? sp.total : 0, true);
     h += kpi('네이버 순매출', sc.naverNet, has ? sp.naverNet : 0);
-    h += kpi('쿠팡 입고 (B2B 납품)', sc.coupang, has ? sp.coupang : 0);
+    h += kpi('쿠팡로켓 (B2B 납품)', sc.coupang, has ? sp.coupang : 0);
     h += kpi('기타마켓', sc.other, has ? sp.other : 0);
     h += '</div>';
     h += '</section>';
@@ -336,14 +336,19 @@
   }
 
   /* ───────── 매출 ───────── */
-  var CHANNELS = [['all', '전체'], ['naver', '네이버'], ['coupang', '쿠팡 입고'], ['other', '기타마켓']];
+  var CHANNELS = [['all', '전체'], ['naver', '네이버'], ['coupang', '쿠팡로켓'], ['other', '기타마켓']];
   var UNIT_NAME = { day: '일', week: '주', month: '월' };
   function n0(v) { return Math.round(v).toLocaleString('ko-KR'); }
   // 채널별 표 구성: 화면 표와 엑셀(CSV)이 같은 정의를 쓴다
   function salesColumns(ch) {
     if (ch === 'naver') return [['결제 건수', 'nOrders'], ['총 판매금액', 'nGross'], ['환불', 'nRefund'], ['순매출', 'nNet', 1], ['광고비', 'adStore'], ['방문', 'nVisits']];
     if (ch === 'coupang') return [['입고 수량', 'coupQty'], ['입고 금액', 'coup', 1], ['쿠팡애즈 광고비 (참고)', 'coupAdCost'], ['쿠팡애즈 전환매출 (참고)', 'coupAdRev']];
-    return [['네이버 순매출', 'nNet'], ['쿠팡 입고', 'coup'], ['기타마켓', 'other'], ['실매출', 'total', 1], ['광고비', 'adStore']];
+    if (ch === 'other') return [['수량', 'otherQty'], ['매출', 'other', 1]];
+    return [['네이버 순매출', 'nNet'], ['쿠팡로켓', 'coup'], ['기타마켓', 'other'], ['실매출', 'total', 1], ['광고비', 'adStore']];
+  }
+  function week7() {
+    var to = DATA.last, from = C.addDays(to, -6), rows = C.bucketFull(C.dailyFull(DATA, from, to), 'day');
+    return { from: from, to: to, rows: rows, t: C.totalFull(rows) };
   }
   function salesModel() {
     var cr = cmpRange(), has = !!cr && cr.to >= DATA.first;
@@ -393,7 +398,7 @@
     } else {
       h += cell('실매출 합계', n0(t.total), dsub(t.total, has ? pt.total : 0, has));
       h += cell('네이버 순매출', n0(t.nNet), dsub(t.nNet, has ? pt.nNet : 0, has));
-      h += cell('쿠팡 입고', n0(t.coup), dsub(t.coup, has ? pt.coup : 0, has));
+      h += cell('쿠팡로켓', n0(t.coup), dsub(t.coup, has ? pt.coup : 0, has));
       h += cell('기타마켓', n0(t.other), dsub(t.other, has ? pt.other : 0, has));
       h += cell('스토어 광고비', n0(t.adStore), t.adStore > 0 ? '스토어 ROAS ' + n0(t.nNet / t.adStore * 100) + '%' : '');
     }
@@ -401,7 +406,7 @@
     var defs = { naver: '순매출 = 총 판매금액 - 환불. 환불은 환불이 처리된 날짜에 잡힙니다. 방문 수는 새 판매 파일 양식(2026년 3월 말 이후)에만 있습니다.',
       coupang: '쿠팡은 B2B 납품이라 입고 금액(공급가액)이 실매출입니다. 쿠팡애즈 전환매출은 쿠팡의 소비자 판매액이라 톰토미 매출이 아닙니다.',
       other: '기타마켓 = 관리 > 기타몰 매출에 입력한 주문(이베이, 11번가 등) + 카카오 선물하기 주문 파일입니다.',
-      all: '실매출 = 네이버 순매출 + 쿠팡 입고 + 기타마켓. 광고비는 스토어 광고비(네이버SA + 메타 + 애드부스트)입니다.' };
+      all: '실매출 = 네이버 순매출 + 쿠팡로켓 + 기타마켓. 광고비는 스토어 광고비(네이버SA + 메타 + 애드부스트)입니다.' };
     h += '<span class="note tight">' + defs[ch] + '</span>';
     if (ch !== 'coupang' && META.otherOk === false) h += '<span class="note tight">기타마켓 구글 시트를 불러오지 못해 0원으로 표시했습니다.</span>';
 
@@ -422,47 +427,37 @@
 
     // 표 + 옆 목록
     h += '<div class="row">';
-    h += '<section class="card grow3 flush" aria-label="기간별 실적"><div class="card-h pad"><h2>' + (ch === 'other' ? '주문 목록' : UNIT_NAME[M.unit] + '별 실적') + '</h2><span class="hint">합계는 조회 기간 전체</span><button type="button" class="chip" data-act="csv">엑셀로 받기 (CSV)</button></div><div class="scroll">';
-    if (ch === 'other') {
-      var orows = C.otherRows(DATA, S.from, S.to);
-      h += '<table class="tbl"><thead><tr><th scope="col">날짜</th><th scope="col">마켓</th><th scope="col">상품</th><th scope="col" class="r">수량</th><th scope="col" class="r">매출</th></tr></thead><tbody>';
-      if (!orows.length) h += '<tr><td colspan="5" class="none">이 기간에 기타마켓 주문이 없습니다.</td></tr>';
-      orows = dateOrder(orows); var opg = pageOf(orows);
-      opg.rows.forEach(function (e) { h += '<tr><th scope="row">' + dot(e.d) + '</th><td>' + esc(e.market) + '</td><td>' + esc(e.product) + '</td><td class="r num">' + n0(e.qty) + '</td><td class="r num b">' + n0(e.amount) + '</td></tr>'; });
-      if (orows.length) h += '<tr class="sum"><th scope="row">합계</th><td></td><td></td><td class="r num">' + n0(t.otherQty) + '</td><td class="r num b">' + n0(t.other) + '</td></tr>';
-      h += '</tbody></table>' + pagerHtml(opg);
-    } else {
-      var cols = salesColumns(ch), list = dateOrder(M.rows.slice().reverse()), pg = pageOf(list);
-      h += '<table class="tbl"><thead><tr><th scope="col">' + (M.unit === 'day' ? '날짜' : '기간') + '</th>';
-      cols.forEach(function (c) { h += '<th scope="col" class="r">' + c[0] + '</th>'; });
-      h += '</tr></thead><tbody>';
-      pg.rows.forEach(function (o) {
-        h += '<tr><th scope="row">' + (M.unit === 'day' ? dot(o.key) : esc(o.label)) + '</th>';
-        cols.forEach(function (c) { var v = o[c[1]]; h += '<td class="r num' + (c[2] ? ' b' : '') + '">' + (v ? n0(v) : '<span class="zero">0</span>') + '</td>'; });
-        h += '</tr>';
-      });
-      h += '<tr class="sum"><th scope="row">합계</th>';
-      cols.forEach(function (c) { h += '<td class="r num' + (c[2] ? ' b' : '') + '">' + n0(t[c[1]]) + '</td>'; });
-      h += '</tr></tbody></table>';
-      h += pagerHtml(pg);
-    }
-    h += '</div></section>';
+    // 일별 실적: 조회 기간과 상관없이 늘 데이터 기준일까지 최근 7일 (예영 요청 2026-12-10)
+    var W = week7(), cols = salesColumns(ch), wlist = dateOrder(W.rows.slice().reverse());
+    h += '<section class="card grow3 flush" aria-label="최근 7일 일별 실적"><div class="card-h pad"><h2>최근 7일 일별 실적</h2><span class="hint">' + mdot(W.from) + ' ~ ' + mdot(W.to) + ', 조회 기간과 상관없이 늘 최근 7일</span><button type="button" class="chip" data-act="csv">조회 기간 엑셀로 받기 (CSV)</button></div><div class="scroll">';
+    h += '<table class="tbl"><thead><tr><th scope="col">날짜</th>';
+    cols.forEach(function (c) { h += '<th scope="col" class="r">' + c[0] + '</th>'; });
+    h += '</tr></thead><tbody>';
+    wlist.forEach(function (o) {
+      h += '<tr><th scope="row">' + dot(o.key) + ' <small class="zero">' + '일월화수목금토'.charAt(new Date(o.key + 'T00:00:00').getDay()) + '</small></th>';
+      cols.forEach(function (c) { var v = o[c[1]]; h += '<td class="r num' + (c[2] ? ' b' : '') + '">' + (v ? n0(v) : '<span class="zero">0</span>') + '</td>'; });
+      h += '</tr>';
+    });
+    h += '<tr class="sum"><th scope="row">7일 합계</th>';
+    cols.forEach(function (c) { h += '<td class="r num' + (c[2] ? ' b' : '') + '">' + n0(W.t[c[1]]) + '</td>'; });
+    h += '</tr></tbody></table></div></section>';
 
     h += '<section class="card grow2 flush" aria-label="상세 목록">';
     if (ch === 'coupang') {
       var tp = C.coupangTop(DATA, S.from, S.to);
       h += '<div class="card-h pad"><h2>입고 품목 순위</h2><span class="hint">입고 금액 순</span></div>';
       if (!tp.length) h += '<p class="note pad">이 기간에 입고가 없습니다.</p>';
-      tp.slice(0, 8).forEach(function (o) { h += '<div class="li"><span title="' + esc(o.name) + '">' + esc(o.name) + '</span><span class="num sub2">' + n0(o.qty) + '개</span><b class="num">' + n0(o.amount) + '</b></div>'; });
+      tp.slice(0, 8).forEach(function (o, i) { h += '<div class="li"><span title="' + esc(o.name) + '"><i class="rk">' + (i + 1) + '</i>' + esc(o.name) + '</span><span class="num sub2">' + n0(o.qty) + '개</span><b class="num">' + n0(o.amount) + '</b></div>'; });
     } else if (ch === 'other') {
       var mk2 = C.otherByMarket(DATA, S.from, S.to);
       h += '<div class="card-h pad"><h2>마켓별 매출</h2></div>';
       if (!mk2.length) h += '<p class="note pad">이 기간에 기타마켓 주문이 없습니다.</p>';
       mk2.forEach(function (o) { h += '<div class="li"><span>' + esc(o.market) + '</span><span class="num sub2">' + n0(o.count) + '건</span><b class="num">' + n0(o.amount) + '</b></div>'; });
     } else if (ch === 'all') {
-      h += '<div class="card-h pad"><h2>채널 비중</h2><span class="hint">실매출 기준</span></div>';
-      [['네이버 순매출', t.nNet], ['쿠팡 입고', t.coup], ['기타마켓', t.other]].forEach(function (c) {
-        var share = t.total > 0 ? c[1] / t.total : 0;
+      var wt = week7().t;
+      h += '<div class="card-h pad"><h2>채널 비중</h2><span class="hint">최근 7일, 실매출 기준</span></div>';
+      [['네이버 순매출', wt.nNet], ['쿠팡로켓', wt.coup], ['기타마켓', wt.other]].forEach(function (c) {
+        var share = wt.total > 0 ? c[1] / wt.total : 0;
         h += '<div class="li"><span>' + c[0] + '</span><span class="num sub2">' + (share * 100).toFixed(1) + '%</span><b class="num">' + n0(c[1]) + '</b></div><div class="bar-track mx"><div class="bar-fill" style="width:' + Math.max(0, Math.min(100, share * 100)).toFixed(1) + '%"></div></div>';
       });
     } else {
@@ -472,14 +467,22 @@
         var sk = C.skuAggregate(DATA, S.from, S.to).filter(function (o) { return o.net > 0; }).slice(0, 8), pm = {};
         if (has) C.skuAggregate(DATA, M.cr.from, M.cr.to).forEach(function (o) { pm[o.code] = o.net; });
         if (!sk.length) h += '<p class="note pad">이 기간에 주문이 없습니다.</p>';
-        sk.forEach(function (o) {
+        sk.forEach(function (o, i) {
           var df = o.net - (pm[o.code] || 0);
-          h += '<div class="li"><span title="' + esc(o.code) + '">' + esc(o.name || o.code) + '</span>' + (has ? '<span class="num sub2 ' + (df > 0 ? 'up' : df < 0 ? 'down' : '') + '">' + (df > 0 ? '+' : '') + n0(df) + '</span>' : '') + '<b class="num">' + n0(o.net) + '</b></div>';
+          h += '<div class="li"><span title="' + esc(o.code) + '"><i class="rk">' + (i + 1) + '</i>' + esc(o.name || o.code) + '</span>' + (has ? '<span class="num sub2 ' + (df > 0 ? 'up' : df < 0 ? 'down' : '') + '">' + (df > 0 ? '+' : '') + n0(df) + '</span>' : '') + '<b class="num">' + n0(o.net) + '</b></div>';
         });
         h += '<p class="note pad">주문일 기준, 취소/반품 제외. 세트는 구성품으로 나눠 셉니다.</p>';
       }
     }
     h += '</section></div>';
+    if (ch === 'other') {
+      var orows = dateOrder(C.otherRows(DATA, S.from, S.to)), opg = pageOf(orows);
+      h += '<section class="card flush" aria-label="주문 목록"><div class="card-h pad"><h2>주문 목록</h2><span class="hint">조회 기간</span></div><div class="scroll"><table class="tbl"><thead><tr><th scope="col">날짜</th><th scope="col">마켓</th><th scope="col">상품</th><th scope="col" class="r">수량</th><th scope="col" class="r">매출</th></tr></thead><tbody>';
+      if (!orows.length) h += '<tr><td colspan="5" class="none">이 기간에 기타마켓 주문이 없습니다.</td></tr>';
+      opg.rows.forEach(function (e) { h += '<tr><th scope="row">' + dot(e.d) + '</th><td>' + esc(e.market) + '</td><td>' + esc(e.product) + '</td><td class="r num">' + n0(e.qty) + '</td><td class="r num b">' + n0(e.amount) + '</td></tr>'; });
+      if (orows.length) h += '<tr class="sum"><th scope="row">합계</th><td></td><td></td><td class="r num">' + n0(t.otherQty) + '</td><td class="r num b">' + n0(t.other) + '</td></tr>';
+      h += '</tbody></table></div>' + pagerHtml(opg) + '</section>';
+    }
     return h;
   }
 
@@ -591,7 +594,7 @@
       sa: '전환매출과 ROAS는 네이버 광고가 직접 집계한 값입니다 (광고를 누른 뒤 일어난 구매).',
       meta: '메타는 구매가 네이버에서 일어나 전환을 잴 수 없습니다. 그래서 ROAS 대신 링크 CTR(노출 대비 링크 클릭)과 광고비 비중으로 소재를 봅니다. 링크 클릭 기록이 없는 옛 기간은 전체 클릭으로 대신합니다.',
       boost: '애드부스트는 집행한 날짜에만 기록이 있습니다.',
-      coupang: '쿠팡애즈 전환매출은 쿠팡의 소비자 판매액입니다. 톰토미 실매출(쿠팡 입고)이 아니므로 참고로만 봅니다.' };
+      coupang: '쿠팡애즈 전환매출은 쿠팡의 소비자 판매액입니다. 톰토미 실매출(쿠팡로켓)이 아니므로 참고로만 봅니다.' };
     h += '<span class="note tight">' + defs[md] + '</span>';
 
     // 추이: 막대는 광고비, 선은 매체별 대표 성과
@@ -724,7 +727,7 @@
   function dowOf(d) { var p = d.split('-'); return ['일', '월', '화', '수', '목', '금', '토'][new Date(+p[0], +p[1] - 1, +p[2]).getDay()]; }
   var AIC = { key: '', v: null };
   function aiCache(k, f) { if (AIC.key !== k) AIC = { key: k, v: f() }; return AIC.v; }
-  function itemQtyRange(key, from, to) { // 그 품목의 전체 판매 수량, 매출 (네이버 + 쿠팡 입고 + 기타몰)
+  function itemQtyRange(key, from, to) { // 그 품목의 전체 판매 수량, 매출 (네이버 + 쿠팡로켓 + 기타몰)
     if (key.indexOf('MULTI:') === 0) return null;
     var r = C.items(DATA, from, to).rows[key]; if (!r) return { qty: 0, rev: 0 };
     return { qty: r.ch.naver.qty + r.ch.coupang.qty + r.ch.other.qty, rev: r.ch.naver.rev + r.ch.coupang.rev + r.ch.other.rev };
@@ -774,14 +777,14 @@
     var tq = itemQtyRange(key, S.from, S.to), pq = has ? itemQtyRange(key, cr.from, cr.to) : null;
     var qName = md === 'sa' ? '광고 전환 (건)' : md === 'all' ? '광고로 팔린 수량' : '광고로 팔린 수량';
     h += '<section class="strip" aria-label="품목 광고 요약">';
-    h += cell('전체 판매 수량', tq ? n0(tq.qty) + '개' : '-', tq && has ? dsub(tq.qty, pq.qty, true) : multi ? '여러 품목 판매 페이지라 전체 수량은 품목별로 봐 주세요' : '네이버 + 쿠팡 입고 + 기타몰');
+    h += cell('전체 판매 수량', tq ? n0(tq.qty) + '개' : '-', tq && has ? dsub(tq.qty, pq.qty, true) : multi ? '여러 품목 판매 페이지라 전체 수량은 품목별로 봐 주세요' : '네이버 + 쿠팡로켓 + 기타몰');
     h += cell(qName, n0(t.qty) + (md === 'sa' ? '건' : '개'), dsub(t.qty, pt.qty, has));
     h += cell('광고 비중', tq && tq.qty > 0 ? pctOf(Math.min(t.qty, tq.qty), tq.qty) : '-', '전체 판매 중 광고로 팔린 몫');
     h += cell('광고비', n0(t.cost), dsub(t.cost, pt.cost, has));
     h += cell('광고매출', n0(t.rev), dsub(t.rev, pt.rev, has));
     h += cell('ROAS', roasText(C.ratio(t.rev, t.cost)), has ? '이전 ' + roasText(C.ratio(pt.rev, pt.cost)) : '');
     h += '</section>';
-    h += '<span class="note tight">광고비는 이 품목을 광고한 비용, 광고매출과 광고 판매는 광고를 보고 이 품목이 실제로 팔린 것 (다른 상품 광고를 보고 산 경우 포함)' + (md !== 'coupang' ? '. 네이버 SA는 판매 수량 대신 전환수(건)로 셉니다.' : '.') + ' 전체 판매의 쿠팡 몫은 쿠팡 입고(발주) 수량이라 소비자 판매와 날짜가 다를 수 있습니다.</span>';
+    h += '<span class="note tight">광고비는 이 품목을 광고한 비용, 광고매출과 광고 판매는 광고를 보고 이 품목이 실제로 팔린 것 (다른 상품 광고를 보고 산 경우 포함)' + (md !== 'coupang' ? '. 네이버 SA는 판매 수량 대신 전환수(건)로 셉니다.' : '.') + ' 전체 판매의 쿠팡 몫은 쿠팡로켓(발주) 수량이라 소비자 판매와 날짜가 다를 수 있습니다.</span>';
 
     // 차트: 전체 판매 수량(선, 비교 기간 점선) + 광고비(막대)
     var byMonth = rows.length > 62, ser = [], pser = [];
@@ -1214,7 +1217,7 @@
       var where = chs.filter(function (ch) { return o.ch[ch] > 0; }).map(function (ch) { return CH_NAME[ch] + ' ' + n0(o.ch[ch]); }).join(', ');
       h += '<tr><th scope="row" class="num">' + dot(o.d) + ' ' + dowOf(o.d) + '</th><td class="r num b">' + n0(o.qty) + '</td><td>' + esc(where) + o.bulk.map(function (x) { return ' <span class="chtag bulk">대량 ' + n0(x.qty) + '개</span>'; }).join('') + '</td></tr>';
     });
-    h += '</tbody></table></div><p class="note pad">대량: 한 주문(한 줄)에 ' + C.opt().bulkQty + '개 이상. 쿠팡 입고는 원래 묶음 납품이라 표시하지 않습니다.</p></section></div>';
+    h += '</tbody></table></div><p class="note pad">대량: 한 주문(한 줄)에 ' + C.opt().bulkQty + '개 이상. 쿠팡로켓는 원래 묶음 납품이라 표시하지 않습니다.</p></section></div>';
     // ⑤ 언제: 월별 표
     var MT = unit === 'month' ? T : pvTrend(codes, 'month'), mrows = MT.buckets.map(function (b, i) { var r = { key: b.key, q: {}, qty: 0, rev: 0 }; chs.forEach(function (ch) { r.q[ch] = 0; codes.forEach(function (c) { var x = MT.rows[c][ch][i]; r.q[ch] += x.qty; r.qty += x.qty; r.rev += x.rev; }); }); return r; });
     var mlist = dateOrder(mrows.slice().reverse()), mpg = pageOf(mlist, 10, 'mpage');
@@ -1486,7 +1489,7 @@
    * 바뀌는 (채널, 날짜)만 골라 보여준 뒤, 확인을 누르면 그 줄만 저장한다. 그날 첫 저장 전에는 백업을 자동으로 받는다.
    */
   var UP = { busy: false, msg: '', plan: null, saving: false };
-  var CH_LABEL = { naver: '네이버 판매', naverProd: '네이버 상품별 판매', naverVisit: '유입경로', naverProdVisit: '상품별 유입', naverOrder: '주문조회', naverAd: '네이버 SA', naverAdDetail: '네이버 SA 상세 (캠페인, 광고그룹, 소재)', naverAdCreative: '네이버 소재 → 상품 연결표', coupAdDetail: '쿠팡애즈 상세 (캠페인, 광고그룹, 상품)', naverAdBoost: '애드부스트', kakaoOrder: '카카오 선물하기 주문', metaAd: '메타', metaAdDetail: '메타 상세 (캠페인, 광고 세트, 소재)', coupAd: '쿠팡애즈', coupStock: '쿠팡 입고' };
+  var CH_LABEL = { naver: '네이버 판매', naverProd: '네이버 상품별 판매', naverVisit: '유입경로', naverProdVisit: '상품별 유입', naverOrder: '주문조회', naverAd: '네이버 SA', naverAdDetail: '네이버 SA 상세 (캠페인, 광고그룹, 소재)', naverAdCreative: '네이버 소재 → 상품 연결표', coupAdDetail: '쿠팡애즈 상세 (캠페인, 광고그룹, 상품)', naverAdBoost: '애드부스트', kakaoOrder: '카카오 선물하기 주문', metaAd: '메타', metaAdDetail: '메타 상세 (캠페인, 광고 세트, 소재)', coupAd: '쿠팡애즈', coupStock: '쿠팡로켓' };
   var BK_KEY = 'tt6_backup_day';
   function backupDay() { try { return localStorage.getItem(BK_KEY) || ''; } catch (e) { return ''; } }
   function canon(rows) { return JSON.stringify(rows.map(function (r) { return JSON.stringify(r, Object.keys(r).sort()); }).sort()); }
@@ -1669,7 +1672,7 @@
     function lastOf(rows) { var m = ''; rows.forEach(function (e) { if (e.d > m) m = e.d; }); return m; }
     function missing(rows, n) { var have = {}, cnt = 0, d, end = DATA.last; rows.forEach(function (e) { have[e.d] = 1; }); for (d = C.addDays(end, -(n - 1)); d <= end; d = C.addDays(d, 1)) if (!have[d]) cnt++; return cnt; }
     function rawDays(ch) { return (RAW[ch] || []).map(function (e) { return { d: e.d }; }); }
-    var lines = [['네이버 판매 (sales_)', DATA.naver, true], ['유입 (visit_)', DATA.traffic, true], ['주문조회', DATA.orders, true], ['네이버 SA', DATA.ads.sa, true], ['└ 네이버 SA 상세', rawDays('naverAdDetail'), true], ['메타', DATA.ads.meta, true], ['애드부스트', DATA.ads.boost, false], ['쿠팡애즈', DATA.ads.coupang, false], ['└ 쿠팡애즈 상세', rawDays('coupAdDetail'), false], ['쿠팡 입고', DATA.coupang, false]];
+    var lines = [['네이버 판매 (sales_)', DATA.naver, true], ['유입 (visit_)', DATA.traffic, true], ['주문조회', DATA.orders, true], ['네이버 SA', DATA.ads.sa, true], ['└ 네이버 SA 상세', rawDays('naverAdDetail'), true], ['메타', DATA.ads.meta, true], ['애드부스트', DATA.ads.boost, false], ['쿠팡애즈', DATA.ads.coupang, false], ['└ 쿠팡애즈 상세', rawDays('coupAdDetail'), false], ['쿠팡로켓', DATA.coupang, false]];
     h += '<section class="card flush" aria-label="데이터 상태"><div class="card-h pad"><h2>데이터 상태</h2><span class="hint">빠진 날짜는 데이터 기준일 ' + dot(DATA.last) + '까지 최근 30일 기준</span></div><div class="scroll"><table class="tbl"><thead><tr><th scope="col">데이터</th><th scope="col">마지막 날짜</th><th scope="col" class="r">빠진 날짜 (최근 30일)</th></tr></thead><tbody>';
     lines.forEach(function (l) { var last = lastOf(l[1]), m = l[2] ? missing(l[1], 30) : null; h += '<tr><th scope="row">' + l[0] + '</th><td class="num">' + (last ? dot(last) + ' <small class="zero">(' + C.dayDiff(last, td) + '일 전)</small>' : '-') + '</td><td class="r num">' + (m === null ? '<span class="zero">집행한 날만 있음</span>' : m ? '<b class="warn">' + m + '일</b>' : '없음') + '</td></tr>'; });
     h += '</tbody></table></div>';
@@ -1844,7 +1847,7 @@
   function planOutHtml() {
     if (!PL.item) return '<p class="note">품목을 검색해서 골라 주세요.</p>';
     if (!planOk()) return '<p class="note"><b class="warn">계획 기간과 기준 기간의 시작일, 종료일을 확인해 주세요.</b></p>';
-    var R = planRef(), u = PL.md === 'sa' ? '건' : '개', chName = PL.md === 'coupang' ? '쿠팡 입고' : PL.md === 'sa' ? '네이버 판매' : '전체 판매', h = '';
+    var R = planRef(), u = PL.md === 'sa' ? '건' : '개', chName = PL.md === 'coupang' ? '쿠팡로켓' : PL.md === 'sa' ? '네이버 판매' : '전체 판매', h = '';
     var days = C.dayDiff(PL.from, PL.to) + 1;
     h += '<p class="plh"><b>근거: ' + dot(R.from) + ' ~ ' + dot(R.to) + ' (' + R.days + '일) 실적</b></p><section class="strip" aria-label="기준 기간 실적">';
     h += cell('광고비', n0(R.cost), '하루 평균 ' + n0(R.daily) + '원, 광고한 날 ' + R.adDays + '일');
