@@ -1,0 +1,79 @@
+<!-- ============ 팔로워 카드 (톰토미 SNS 대시보드 Dashboard.html 의 </body> 바로 위에 붙이기) ============
+  - 맨 위 숫자 카드(게시물, 조회수 합계 …) 줄 바로 아래에 인스타그램, 쓰레드, 틱톡 팔로워 카드가 생긴다
+  - 숫자는 팔로워기록.gs 의 flWebData() 가 온라인 대시보드 시트 '시트1'에서 읽어 온다
+  - 카드마다: 지금 팔로워, 전날 대비, 30일 전 대비, 최근 30일 작은 선 그래프
+-->
+<style>
+  .flw-row { display: flex; gap: 12px; flex-wrap: wrap; margin: 12px 0 4px; }
+  .flw-card { flex: 1 1 220px; max-width: 320px; background: #fff; border: 1px solid #e6e4df; border-radius: 12px; padding: 14px 16px; box-sizing: border-box; }
+  .flw-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .flw-ch { display: inline-block; font-size: 12px; font-weight: 700; color: #fff; border-radius: 6px; padding: 2px 8px; }
+  .flw-ch.i { background: #C13584; } .flw-ch.t { background: #111; } .flw-ch.h { background: #444; }
+  .flw-d { font-size: 12px; color: #8a8780; }
+  .flw-v { font-size: 26px; font-weight: 800; margin: 8px 0 2px; letter-spacing: -0.5px; }
+  .flw-v small { font-size: 14px; font-weight: 600; color: #8a8780; margin-left: 2px; }
+  .flw-sub { font-size: 12px; color: #6b6862; display: flex; gap: 10px; flex-wrap: wrap; }
+  .flw-up { color: #1a7f4b; font-weight: 700; } .flw-down { color: #c2410c; font-weight: 700; } .flw-zero { color: #8a8780; }
+  .flw-spark { display: block; width: 100%; height: 34px; margin-top: 8px; }
+  .flw-note { font-size: 12px; color: #8a8780; margin: 2px 0 8px; }
+</style>
+<script>
+(function () {
+  var CH = [['INSTA', '인스타그램', 'i', '#C13584'], ['THREADS', '쓰레드', 'h', '#444'], ['TIKTOK', '틱톡', 't', '#111']];
+  function n0(v) { return Number(v).toLocaleString('ko-KR'); }
+  function md(d) { return +d.slice(5, 7) + '/' + +d.slice(8, 10); }
+  function diff(cur, prev) {
+    if (prev === null || prev === undefined) return '<span class="flw-zero">-</span>';
+    var x = cur - prev; return x > 0 ? '<span class="flw-up">▲' + n0(x) + '</span>' : x < 0 ? '<span class="flw-down">▼' + n0(-x) + '</span>' : '<span class="flw-zero">변동 없음</span>';
+  }
+  function spark(arr, color) {
+    var a = arr.slice(-30); if (a.length < 2) return '';
+    var vs = a.map(function (o) { return o.v; }), mn = Math.min.apply(null, vs), mx = Math.max.apply(null, vs), W = 200, H = 34, r = mx - mn || 1;
+    var pts = a.map(function (o, i) { return (i / (a.length - 1) * W).toFixed(1) + ',' + (H - 3 - (o.v - mn) / r * (H - 6)).toFixed(1); }).join(' ');
+    return '<svg class="flw-spark" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" aria-hidden="true"><polyline fill="none" stroke="' + color + '" stroke-width="2" points="' + pts + '"/></svg>';
+  }
+  function findAnchor() {
+    // '조회수 1위' 글자가 있는 맨 위 숫자 카드 줄을 찾아 그 아래에 붙인다. 못 찾으면 맨 위
+    var tw = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT), t, hit = null;
+    while ((t = tw.nextNode())) { if (/조회수\s*1위/.test(t.nodeValue) && !(t.parentElement && t.parentElement.closest('#flw, script, style'))) { hit = t.parentElement; break; } }
+    if (!hit) return null;
+    var el = hit; // 카드 여러 개를 가로로 담은 줄까지 올라간다
+    while (el.parentElement && el.parentElement !== document.body) {
+      var p = el.parentElement; if (p.children.length >= 3 && /게시물/.test(p.textContent) && /좋아요/.test(p.textContent)) return p; el = p;
+    }
+    return null;
+  }
+  var DATA = null, tries = 0;
+  function draw(data) { DATA = data; place(); }
+  function place() {
+    if (document.getElementById('flw')) return;
+    var anc = findAnchor();
+    if (!anc && tries++ < 20) { setTimeout(place, 500); return; } // 숫자 카드가 아직 안 그려졌으면 잠깐 기다림 (최대 10초)
+    var data = DATA, box = document.createElement('div'); box.id = 'flw';
+    var h = '<div class="flw-row" role="group" aria-label="SNS 팔로워">';
+    CH.forEach(function (c) {
+      var a = (data && data[c[0]]) || [], last = a[a.length - 1];
+      if (!last) { h += '<div class="flw-card"><div class="flw-top"><span class="flw-ch ' + c[2] + '">' + c[1] + '</span></div><div class="flw-v">-</div><div class="flw-sub">기록 없음</div></div>'; return; }
+      var prev = a.length > 1 ? a[a.length - 2] : null, ago = null;
+      for (var i = a.length - 1; i >= 0; i--) { if ((new Date(last.d) - new Date(a[i].d)) / 864e5 >= 30) { ago = a[i]; break; } }
+      if (!ago && a.length > 1) ago = a[0];
+      h += '<div class="flw-card"><div class="flw-top"><span class="flw-ch ' + c[2] + '">' + c[1] + ' 팔로워</span><span class="flw-d">' + md(last.d) + ' 기준</span></div>';
+      h += '<div class="flw-v">' + n0(last.v) + '<small>명</small></div>';
+      h += '<div class="flw-sub"><span>전날 대비 ' + diff(last.v, prev && prev.v) + '</span><span>' + (ago ? md(ago.d) + ' 대비 ' : '') + diff(last.v, ago && ago.v) + '</span></div>';
+      h += spark(a, c[3]) + '</div>';
+    });
+    h += '</div><div class="flw-note">팔로워는 매일 아침 자동 기록 (인스타, 쓰레드 8시쯤 / 틱톡 평일 8시 20분쯤)</div>';
+    box.innerHTML = h;
+    if (anc) anc.insertAdjacentElement('afterend', box); else document.body.insertBefore(box, document.body.firstChild);
+  }
+  // 필터를 바꿔 화면이 다시 그려지면서 카드가 사라지면 다시 붙인다
+  setInterval(function () { if (DATA && !document.getElementById('flw')) { tries = 0; place(); } }, 1500);
+  function load() {
+    if (!(window.google && google.script && google.script.run)) return;
+    google.script.run.withSuccessHandler(draw).withFailureHandler(function () { /* 못 읽으면 카드 없이 둔다 */ }).flWebData();
+  }
+  // 갤러리가 먼저 그려진 뒤에 붙도록 잠깐 기다린다
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { load(); }); else load();
+})();
+</script>
+<!-- ============ 팔로워 카드 끝 ============ -->

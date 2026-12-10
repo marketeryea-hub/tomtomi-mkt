@@ -126,3 +126,19 @@ function flLog_(status, count, memo) {
   var r = sh.getLastRow();
   sh.getRange(r, 1, 1, 5).setBackground(status === '실패' ? '#F8D7DA' : status === '일부 실패' ? '#FFF3CD' : null);
 }
+
+/* ---------------- SNS 대시보드(웹 화면)에 팔로워 카드 ----------------
+ * Dashboard.html 의 팔로워 카드 코드가 google.script.run.flWebData() 로 부른다.
+ * 온라인 대시보드 시트 '시트1'의 최근 90줄에서 INSTA, TIKTOK, THREADS 숫자만 돌려준다 (빈칸은 건너뜀)
+ */
+function flWebData() {
+  var sh = SpreadsheetApp.openById(FL_SHEET_ID).getSheetByName(FL_TAB);
+  var last = sh.getLastRow(); if (last < 2) return {};
+  var lastCol = Math.max(sh.getLastColumn(), 5), head = sh.getRange(1, 1, 1, lastCol).getValues()[0].map(function (h) { return String(h).trim().toUpperCase(); });
+  var from = Math.max(2, last - 89), vals = sh.getRange(from, 1, last - from + 1, lastCol).getDisplayValues(), out = {};
+  ['INSTA', 'TIKTOK', 'THREADS'].forEach(function (k) {
+    var c = head.indexOf(k); if (c < 0) return;
+    out[k] = vals.map(function (r) { var v = parseInt(String(r[c]).replace(/,/g, ''), 10), d = String(r[0]).trim(); return v > 0 && /^\d{4}-\d{2}-\d{2}$/.test(d) ? { d: d, v: v } : null; }).filter(Boolean);
+  });
+  return out;
+}
