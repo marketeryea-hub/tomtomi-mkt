@@ -8,7 +8,7 @@
   var C = root.TTCalc;
   var DATA = null, RAW = null;      // 정리된 데이터
   var META = {};        // 불러오기 결과(기타마켓 연결 여부 등)
-  var S = { mtag: '', msort: 'cost', msel: [], mapage: 0, view: 'home', from: '', to: '', preset: '1', cmp: 'off', cmpFrom: '', cmpTo: '', ch: 'all', unit: 'auto', ad: 'store', page: 0, pch: 'all', pmode: 'item', open: '', draft: null, costMsg: '', saving: false, q: '', sel: [], selMsg: '', tpage: 0, topen: '', acOpen: {}, acSel: null, acBasis: 'ad', adView: 'camp', aitem: '', amd: 'all', apage: 0, aopen: {}, aiq: '', ppage: 0, psize: 10, dsort: 'new', ipage: 0, ptunit: 'auto', ptmet: 'qty', mpage: 0 };
+  var S = { stag: '', ssel: [], mtag: '', msort: 'cost', msel: [], mapage: 0, view: 'home', from: '', to: '', preset: '1', cmp: 'off', cmpFrom: '', cmpTo: '', ch: 'all', unit: 'auto', ad: 'store', page: 0, pch: 'all', pmode: 'item', open: '', draft: null, costMsg: '', saving: false, q: '', sel: [], selMsg: '', tpage: 0, topen: '', acOpen: {}, acSel: null, acBasis: 'ad', adView: 'camp', aitem: '', amd: 'all', apage: 0, aopen: {}, aiq: '', ppage: 0, psize: 10, dsort: 'new', ipage: 0, ptunit: 'auto', ptmet: 'qty', mpage: 0 };
   var READY = { home: 1, sales: 1, ads: 1, products: 1, customers: 1, promo: 1, data: 1, slack: 1, itemadmin: 1, feedback: 1, supply: 1, settings: 1, othersale: 1 }; // 옮겨온 메뉴
   var STORE_KEY = 'tt6_state';
 
@@ -547,6 +547,63 @@
   /* ───────── 표 머리글 정렬 (광고 메뉴) ─────────
    * 칸 이름을 누를 때마다 내림차순 ▼ → 오름차순 ▲ → 해제. 값이 없는 줄('-')은 늘 맨 아래. 표마다 따로 기억(S.ts[표])
    */
+  /* ───────── 네이버 SA 소재 성과 추적 (광고 > 네이버SA) ─────────
+   * 소재 한 줄 = 성과 + 최근 7일 vs 그 전 7일 ROAS + 14일 ROAS 흐름 + 상태 꼬리표. 체크하면 아래에 날짜별 추이 (최대 5개)
+   */
+  var SA_TAG = { good: ['효자', 'good'], waste: ['돈만 씀', 'bad'], drop: ['꺾이는 중', 'mid'], few: ['판단 보류', 'none'] };
+  function saTagDesc(t) { var o = C.opt(); return t === 'good' ? 'ROAS가 이 기간 SA 평균의 ' + o.saGood + '배를 넘어요' : t === 'waste' ? '클릭이 ' + o.saMinClicks + '회 넘는데 전환매출이 0원이에요' : t === 'drop' ? '최근 7일 ROAS가 그 전 7일보다 ' + o.saDrop + '% 넘게 떨어졌어요' : '클릭이 ' + o.saMinClicks + '회 미만이라 아직 판단하기 일러요'; }
+  function saSpark(arr) {
+    var vs = arr.filter(function (v) { return v !== null; }); if (vs.length < 2) return '<span class="zero">-</span>';
+    var mx = Math.max.apply(null, vs) || 1, W = 84, H = 22, n = arr.length, pts = [], seg = [];
+    arr.forEach(function (v, i) { if (v === null) { if (seg.length) pts.push(seg); seg = []; return; } seg.push((i / (n - 1) * W).toFixed(1) + ',' + (H - 2 - v / mx * (H - 4)).toFixed(1)); });
+    if (seg.length) pts.push(seg);
+    return '<svg class="saspark" viewBox="0 0 ' + W + ' ' + H + '" aria-hidden="true">' + pts.map(function (p) { return p.length === 1 ? '<circle cx="' + p[0].split(',')[0] + '" cy="' + p[0].split(',')[1] + '" r="1.6"/>' : '<polyline points="' + p.join(' ') + '"/>'; }).join('') + '</svg>';
+  }
+  function saTrackHtml() {
+    var ST = C.saCreativeStats(DATA, S.from, S.to), T = adTreeModel('sa'), h = '', cnt = { good: 0, waste: 0, drop: 0, few: 0 };
+    ST.list.forEach(function (o) { o.tags.forEach(function (t) { cnt[t]++; }); });
+    function nm(o) { return o.item ? adItemLabel(T, o.item) : esc(o.id); }
+    function plain(o) { return nm(o).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim(); }
+    h += '<section class="card flush" aria-label="소재 성과 추적"><div class="card-h pad"><h2>소재 성과 추적</h2><span class="hint">조회 기간 SA 평균 ROAS ' + roasText(ST.avgRoas) + ', 소재 ' + ST.list.length + '개. 7일 흐름은 ' + mdot(ST.w.r7[0]) + ' ~ ' + mdot(ST.w.r7[1]) + ' vs ' + mdot(ST.w.p7[0]) + ' ~ ' + mdot(ST.w.p7[1]) + '</span></div>';
+    h += '<div class="pchips pad" role="group" aria-label="꼬리표로 거르기"><button type="button" class="chip" data-act="stag" data-key="" aria-pressed="' + (!S.stag) + '">전체</button>';
+    ['good', 'waste', 'drop', 'few'].forEach(function (t) { h += '<button type="button" class="chip" data-act="stag" data-key="' + t + '" aria-pressed="' + (S.stag === t) + '" title="' + esc(saTagDesc(t)) + '"><span class="mtag ' + SA_TAG[t][1] + '">' + SA_TAG[t][0] + '</span> <small>' + cnt[t] + '</small></button>'; });
+    h += '<span class="hint" style="margin-left:auto">표 머리글을 누르면 정렬돼요</span></div>';
+    var list = tsSort('sac', ST.list.filter(function (o) { return !S.stag || o.tags.indexOf(S.stag) >= 0; }), function (o, k) { return o[k]; }), pg = pageOf(list, 10, 'sapage');
+    h += '<div class="scroll"><table class="tbl wrap mtbl satbl"><thead><tr><th scope="col"><span class="sr">고르기</span></th><th scope="col">소재</th>' + tsTh('sac', 'cost', '광고비') + tsTh('sac', 'share', '비중') + tsTh('sac', 'imp', '노출') + tsTh('sac', 'clicks', '클릭') + tsTh('sac', 'ctr', 'CTR') + tsTh('sac', 'cpc', 'CPC') + tsTh('sac', 'conv', '전환수') + tsTh('sac', 'rev', '전환매출') + tsTh('sac', 'roas', 'ROAS') + tsTh('sac', 'd7', '7일 ROAS 변화') + '<th scope="col">14일 ROAS</th><th scope="col">상태</th></tr></thead><tbody>';
+    if (!list.length) h += '<tr><td colspan="14" class="none">' + (S.stag ? '이 꼬리표가 붙은 소재가 없습니다.' : '이 기간에 소재 단위 SA 기록이 없습니다. 광고그룹이 들어간 SA 보고서를 올린 날짜만 소재가 나와요.') + '</td></tr>';
+    pg.rows.forEach(function (o) {
+      var on = S.ssel.indexOf(o.id) >= 0, d7 = o.d7 === null ? '<span class="zero">-</span>' : '<span class="' + (o.d7 > 0 ? 'up' : o.d7 < 0 ? 'down' : '') + '">' + (o.d7 > 0 ? '▲' : o.d7 < 0 ? '▼' : '') + Math.abs(Math.round(o.d7 * 100)) + '%</span><small class="iasub">' + roasText(o.roasP7) + ' → ' + roasText(o.roas7) + '</small>';
+      h += '<tr' + (on ? ' class="on"' : '') + '><td><input type="checkbox" data-act="ssel" data-key="' + esc(o.id) + '"' + (on ? ' checked' : '') + ' aria-label="추이 보기: ' + esc(plain(o)) + '"></td>';
+      h += '<th scope="row">' + nm(o) + (EXPORT_ALL ? '' : '<small class="iasub">' + esc([o.camp, o.group].filter(Boolean).join(' ▸ ')) + (o.first ? ', ' + mdot(o.first) + ' ~ ' + mdot(o.last) : '') + '</small>') + '</th>';
+      h += '<td class="r num b">' + n0(o.cost) + '</td><td class="r num">' + (o.share * 100).toFixed(1) + '%' + (EXPORT_ALL ? '' : '<div class="bar-track"><div class="bar-fill" style="width:' + Math.min(100, o.share * 100).toFixed(1) + '%"></div></div>') + '</td>';
+      h += '<td class="r num">' + n0(o.imp) + '</td><td class="r num">' + n0(o.clicks) + '</td><td class="r num">' + pct1(o.ctr) + '</td><td class="r num">' + fmtBy(o.cpc, 'n') + '</td>';
+      h += '<td class="r num">' + n0(o.conv) + '</td><td class="r num">' + n0(o.rev) + '</td><td class="r num b">' + roasText(o.roas) + '</td><td class="r num">' + d7 + '</td>';
+      h += '<td>' + (EXPORT_ALL ? '' : saSpark(o.spark)) + '</td><td>' + o.tags.map(function (t) { return '<span class="mtag ' + SA_TAG[t][1] + '" title="' + esc(saTagDesc(t)) + '">' + SA_TAG[t][0] + '</span>'; }).join(' ') + '</td></tr>';
+    });
+    if (list.length) {
+      var Q = { cost: 0, imp: 0, clicks: 0, conv: 0, rev: 0 }; list.forEach(function (o) { Q.cost += o.cost; Q.imp += o.imp; Q.clicks += o.clicks; Q.conv += o.conv; Q.rev += o.rev; });
+      h += '<tr class="sum"><td></td><th scope="row">' + (S.stag ? '보이는 것 합계' : '합계') + '</th><td class="r num b">' + n0(Q.cost) + '</td><td class="r num">' + (ST.tot.cost > 0 ? (Q.cost / ST.tot.cost * 100).toFixed(1) + '%' : '-') + '</td><td class="r num">' + n0(Q.imp) + '</td><td class="r num">' + n0(Q.clicks) + '</td><td class="r num">' + pct1(Q.imp ? Q.clicks / Q.imp : null) + '</td><td class="r num">' + fmtBy(Q.clicks ? Q.cost / Q.clicks : null, 'n') + '</td><td class="r num">' + n0(Q.conv) + '</td><td class="r num">' + n0(Q.rev) + '</td><td class="r num b">' + roasText(Q.cost ? Q.rev / Q.cost : null) + '</td><td></td><td></td><td></td></tr>';
+    }
+    h += '</tbody></table>' + pagerHtml(pg, true) + '</div>';
+    var O = C.opt();
+    h += '<p class="note pad"><b>전환수</b>에는 장바구니 담기 같은 구매 전 단계가 섞일 수 있어서 (네이버 광고 전환 설정에 따라 다름), 성과 판단은 <b>전환매출과 ROAS</b>로 해요. 꼬리표: 효자 = ROAS가 평균의 ' + O.saGood + '배 초과 / 돈만 씀 = 클릭 ' + O.saMinClicks + '회 이상인데 전환매출 0 / 꺾이는 중 = 최근 7일 ROAS가 그 전 7일보다 ' + O.saDrop + '% 넘게 하락 / 판단 보류 = 클릭 ' + O.saMinClicks + '회 미만. 7일 흐름과 14일 그래프는 조회 기간 마지막 날 기준이에요. 기준은 관리 > 기준값 설정에서 바꿀 수 있어요. 체크하면 아래에 날짜별 추이가 나와요 (최대 5개).</p></section>';
+    // 고른 소재 추이
+    var keys = S.ssel.filter(function (k) { return ST.list.some(function (o) { return o.id === k; }); });
+    if (keys.length && !EXPORT_ALL) {
+      var labels = [], d; for (d = S.from; d <= S.to; d = C.addDays(d, 1)) labels.push(d);
+      var items = keys.map(function (k) { var o = ST.list.filter(function (x) { return x.id === k; })[0]; return { id: k, name: plain(o) }; });
+      var dm = {}; keys.forEach(function (k) { dm[k] = C.saCreativeDaily(DATA, k, S.from, S.to); });
+      function ser(f) { var o = {}; keys.forEach(function (k) { o[k] = labels.map(function (d) { var r = dm[k][d]; if (!r) return 0; return f === 'roas' ? (r.cost > 0 ? r.rev / r.cost * 100 : 0) : f === 'ctr' ? (r.imp > 0 ? r.clicks / r.imp * 100 : 0) : f === 'cpc' ? (r.clicks > 0 ? r.cost / r.clicks : 0) : r[f]; }); }); return o; }
+      h += '<section class="card" aria-label="고른 SA 소재 추이"><div class="card-h"><h2>고른 소재 추이</h2><span class="hint">일 단위, 조회 기간</span><button type="button" class="chip" data-act="sselclear">고른 것 지우기</button></div>';
+      h += '<h3 class="plh">ROAS (%)</h3>' + multiLine({ labels: labels, unit: 'day', series: ser('roas'), fmt: function (v) { return n0(v) + '%'; }, aria: '고른 소재의 ROAS 추이' }, items);
+      h += '<h3 class="plh">광고비 (원)</h3>' + multiLine({ labels: labels, unit: 'day', series: ser('cost'), aria: '고른 소재의 광고비 추이' }, items);
+      h += '<h3 class="plh">전환매출 (원)</h3>' + multiLine({ labels: labels, unit: 'day', series: ser('rev'), aria: '고른 소재의 전환매출 추이' }, items);
+      h += '<h3 class="plh">CTR (%)</h3>' + multiLine({ labels: labels, unit: 'day', series: ser('ctr'), fmt: function (v) { return v.toFixed(1) + '%'; }, aria: '고른 소재의 CTR 추이' }, items);
+      h += '<h3 class="plh">CPC (원)</h3>' + multiLine({ labels: labels, unit: 'day', series: ser('cpc'), aria: '고른 소재의 CPC 추이' }, items);
+      h += '<span class="note">광고를 안 한 날은 0으로 그립니다.</span></section>';
+    }
+    return h;
+  }
   function tsOf(tbl) { return S.ts && S.ts[tbl] || null; }
   function tsTh(tbl, k, label, cls) {
     var o = tsOf(tbl), on = o && o.k === String(k);
@@ -668,6 +725,7 @@
       if (md === 'coupang' && bd.some(function (o) { return o.name === '(구분 없음)'; })) h += '<p class="note pad">일부 기간은 하루 합계만 저장되어 캠페인 구분이 없습니다.</p>';
     }
     h += '</section></div>';
+    if (md === 'sa') h += saTrackHtml();
     if (md === 'sa' || md === 'coupang') h += S.adView === 'day' ? adDayHtml(md) : adTreeHtml(md);
     if (md === 'meta') h += S.adView === 'day' ? metaDayHtml() : metaHtml(M);
     return h;
@@ -3183,6 +3241,10 @@
   function edToggle(list, id) { var i = list.indexOf(id); if (i >= 0) list.splice(i, 1); else list.push(id); }
 
   var SETTINGS = [
+    ['광고 > 네이버SA 소재 꼬리표', [
+      ['saGood', '효자: ROAS가 평균의 몇 배를 넘으면', '배', 1, 10, '이 기간 SA 전체 ROAS가 평균이에요'],
+      ['saMinClicks', '이 클릭보다 적은 소재는 판단 보류', '회', 1, 10000, '돈만 씀, 꺾이는 중도 이 클릭 수를 넘어야 붙어요'],
+      ['saDrop', '꺾이는 중: 최근 7일 ROAS가 그 전 7일보다 몇 % 넘게 떨어지면', '%', 5, 95, '']]],
     ['광고 > 메타 소재 꼬리표', [
       ['metaHog', '돈 먹는 중: CTR이 평균의 몇 % 미만이면', '%', 10, 100, '광고비 비중이 평균보다 크면서 CTR이 이 기준보다 낮은 소재'],
       ['metaGood', '잘함: CTR이 평균의 몇 배를 넘으면', '배', 1, 5, ''],
@@ -3424,6 +3486,8 @@
     } else if (act === 'ch') S.ch = key;
     else if (act === 'ad') S.ad = key;
     else if (act === 'mtag') { S.mtag = key; S.mapage = 0; }
+    else if (act === 'stag') { S.stag = key; S.sapage = 0; }
+    else if (act === 'sselclear') S.ssel = [];
     else if (act === 'msort') { S.msort = key; S.mapage = 0; }
     else if (act === 'tsort') { var tb = key.split('|')[0], tk = key.split('|')[1]; if (!S.ts) S.ts = {}; var cur = S.ts[tb]; S.ts[tb] = !cur || cur.k !== tk ? { k: tk, dir: 'desc' } : cur.dir === 'desc' ? { k: tk, dir: 'asc' } : null; S.page = 0; S.adpage = 0; S.mapage = 0; S.atpage = 0; }
     else if (act === 'mselclear') S.msel = [];
@@ -3482,6 +3546,11 @@
       if (el.checked && ci >= 0) arr.splice(ci, 1); else if (!el.checked && ci < 0) arr.push(cn);
       if (!arr.length) delete L0.cols[tk];
       layoutSaveSoon(); render(); return;
+    }
+    if (act === 'ssel') {
+      var sk = el.getAttribute('data-key'), si = S.ssel.indexOf(sk);
+      if (si >= 0) S.ssel.splice(si, 1); else { S.ssel.push(sk); if (S.ssel.length > SEL_MAX) S.ssel.shift(); }
+      render(); return;
     }
     if (act === 'msel') {
       var mk = el.getAttribute('data-key'), mi = S.msel.indexOf(mk);

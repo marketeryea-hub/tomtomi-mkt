@@ -561,3 +561,10 @@ button.brand:focus-visible { outline: 2px solid var(--accent); outline-offset: 2
 
 /* 순위 번호 */
 .li .rk { display: inline-block; min-width: 20px; margin-right: 6px; font-style: normal; font-weight: 800; color: var(--accent-deep); font-variant-numeric: tabular-nums; }
+
+/* 네이버 SA 소재 성과 추적 */
+.mtag.none { background: #EEF0F5; color: #5B6170; }
+.saspark { width: 84px; height: 22px; display: block; }
+.saspark polyline { fill: none; stroke: var(--accent); stroke-width: 1.6; }
+.saspark circle { fill: var(--accent); }
+.satbl td .iasub { display: block; }

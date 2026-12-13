@@ -441,7 +441,7 @@
    *  노출이 적은 소재(META_MIN_IMP 미만)는 꼬리표를 붙이지 않는다
    */
   /* 기준값 (관리 > 기준값 설정에서 바꿀 수 있음. 저장은 uiConfig 'settings', 화면이 setOpts로 넣는다) */
-  var OPT_DEFAULT = { metaHog: 70, metaGood: 1.3, metaTiredDrop: 30, metaFreq: 2, metaMinImp: 1000, bulkQty: 30, mainShare: 80, planGrowth: 10, planWarn: 1.5, backupDays: 7 };
+  var OPT_DEFAULT = { saGood: 1.3, saMinClicks: 30, saDrop: 30, metaHog: 70, metaGood: 1.3, metaTiredDrop: 30, metaFreq: 2, metaMinImp: 1000, bulkQty: 30, mainShare: 80, planGrowth: 10, planWarn: 1.5, backupDays: 7 };
   var OPT = {};
   function setOpts(o) { OPT = {}; Object.keys(OPT_DEFAULT).forEach(function (k) { var v = o && o[k] !== undefined && o[k] !== null && o[k] !== '' ? Number(o[k]) : NaN; OPT[k] = isFinite(v) ? v : OPT_DEFAULT[k]; }); return OPT; }
   function opt() { return OPT; }
@@ -821,6 +821,49 @@
     return p && p.main ? p.main : 'MULTI:' + cr.mall;
   }
   function zm() { return { cost: 0, rev: 0, clicks: 0, imp: 0, conv: 0, qty: 0 }; }
+  /* 네이버 SA 소재 성과 추적: 소재(nad-) 한 줄 = 조회 기간 성과 + 최근 7일 vs 그 전 7일 ROAS + 14일 ROAS 흐름 + 상태 꼬리표
+   * 전환수에는 장바구니 담기 같은 간접 전환이 섞일 수 있어서 판단은 전환매출과 ROAS로 한다 (예영 2026-12-14)
+   * 꼬리표: good 효자(ROAS가 평균의 saGood배 초과) / waste 돈만 씀(클릭 saMinClicks 이상인데 전환매출 0)
+   *         drop 꺾이는 중(최근 7일 ROAS가 그 전 7일보다 saDrop% 넘게 하락) / few 판단 보류(클릭 saMinClicks 미만) */
+  function saCreativeStats(data, from, to) {
+    var pc = pageCodes(data), by = {}, tot = zm(), r7 = [addDays(to, -6), to], p7 = [addDays(to, -13), addDays(to, -7)], sp0 = addDays(to, -13);
+    data.adDet.sa.forEach(function (e) {
+      if (!e.ad) return;
+      var id = e.ad.replace(/\(삭제\)$/, ''), inP = inRange(e.d, from, to), inW = inRange(e.d, p7[0], to);
+      if (!inP && !inW) return;
+      var o = by[id] || (by[id] = { id: id, item: saAdKey(data, e, pc), camp: e.camp || '', group: e.group || '', del: /삭제/.test(e.ad), m: zm(), w7: zm(), wp: zm(), day: {}, first: '', last: '' });
+      if (inP) { addm(o.m, e); addm(tot, e); if (!o.first || e.d < o.first) o.first = e.d; if (e.d > o.last) o.last = e.d; if (e.camp) o.camp = e.camp; if (e.group) o.group = e.group; }
+      if (inRange(e.d, r7[0], r7[1])) addm(o.w7, e);
+      if (inRange(e.d, p7[0], p7[1])) addm(o.wp, e);
+      if (e.d >= sp0 && e.d <= to) { var dd = o.day[e.d] || (o.day[e.d] = zm()); addm(dd, e); }
+    });
+    var avg = tot.cost > 0 ? tot.rev / tot.cost : null, list = [];
+    Object.keys(by).forEach(function (id) {
+      var o = by[id], m = o.m; if (!(m.cost > 0 || m.imp > 0)) return;
+      o.cost = m.cost; o.rev = m.rev; o.clicks = m.clicks; o.imp = m.imp; o.conv = m.conv;
+      o.share = tot.cost > 0 ? m.cost / tot.cost : 0;
+      o.ctr = m.imp > 0 ? m.clicks / m.imp : null; o.cpc = m.clicks > 0 ? m.cost / m.clicks : null; o.roas = m.cost > 0 ? m.rev / m.cost : null;
+      o.roas7 = o.w7.cost > 0 ? o.w7.rev / o.w7.cost : null; o.roasP7 = o.wp.cost > 0 ? o.wp.rev / o.wp.cost : null;
+      o.d7 = o.roas7 !== null && o.roasP7 ? o.roas7 / o.roasP7 - 1 : null;
+      o.spark = []; for (var d = sp0; d <= to; d = addDays(d, 1)) { var x = o.day[d]; o.spark.push(x && x.cost > 0 ? x.rev / x.cost : null); }
+      o.tags = [];
+      if (m.clicks < OPT.saMinClicks) o.tags.push('few');
+      else {
+        if (m.rev <= 0) o.tags.push('waste');
+        else if (avg !== null && o.roas > avg * OPT.saGood) o.tags.push('good');
+        if (o.d7 !== null && o.d7 < -OPT.saDrop / 100 && o.w7.clicks + o.wp.clicks >= OPT.saMinClicks) o.tags.push('drop');
+      }
+      list.push(o);
+    });
+    list.sort(function (a, b) { return b.cost - a.cost || b.imp - a.imp; });
+    return { list: list, tot: tot, avgRoas: avg, w: { r7: r7, p7: p7 } };
+  }
+  // 소재 하나의 날짜별 성과 (추이 차트용)
+  function saCreativeDaily(data, id, from, to) {
+    var m = {};
+    data.adDet.sa.forEach(function (e) { if (!e.ad || !inRange(e.d, from, to) || e.ad.replace(/\(삭제\)$/, '') !== id) return; addm(m[e.d] || (m[e.d] = zm()), e); });
+    return m;
+  }
   function addm(o, e) { o.cost += e.cost; o.rev += e.rev; o.clicks += e.clicks; o.imp += e.imp; o.conv += e.conv; o.qty += e.qty || 0; }
   // basis: 쿠팡에서 상품을 '광고한 상품'(ad) 기준으로 볼지 '팔린 상품'(sold) 기준으로 볼지
   function adTree(data, medium, from, to, basis) {
@@ -1428,7 +1471,7 @@
     backupRows: backupRows, restoreDiff: restoreDiff, canonJson: canonJson,
     skuMapParse: skuMapParse, skuMapMerge: skuMapMerge, skuUnmappedList: skuUnmappedList, skuMapStats: skuMapStats, skuCodeText: skuCodeText,
     skuAggregate: skuAggregate, skuUnmapped: skuUnmapped, skuParseOpt: skuParseOpt, orderCheck: orderCheck,
-    costPick: costPick, costIndex: costIndex, costAt: costAt, costMerge: costMerge, products: products, productSeries: productSeries, items: items, itemOrder: itemOrder, adTree: adTree, adPathSeries: adPathSeries, adItemDaily: adItemDaily, adItemList: adItemList, adCreatives: adCreatives, coupAdCode: coupAdCode, AD_OTHER: AD_OTHER, trafficDaily: trafficDaily, trafficBucket: trafficBucket, trafficTotal: trafficTotal, trafficPaths: trafficPaths, trafficItems: trafficItems, trafficOrder: trafficOrder, pageCodes: pageCodes, queryTop: queryTop, custDemo: custDemo, itemSeries: itemSeries, itemMaster: itemMaster, NONE: NONE, COUP_MAP: COUP_MAP,
+    costPick: costPick, costIndex: costIndex, costAt: costAt, costMerge: costMerge, products: products, productSeries: productSeries, items: items, itemOrder: itemOrder, adTree: adTree, adPathSeries: adPathSeries, adItemDaily: adItemDaily, adItemList: adItemList, adCreatives: adCreatives, saCreativeStats: saCreativeStats, saCreativeDaily: saCreativeDaily, coupAdCode: coupAdCode, AD_OTHER: AD_OTHER, trafficDaily: trafficDaily, trafficBucket: trafficBucket, trafficTotal: trafficTotal, trafficPaths: trafficPaths, trafficItems: trafficItems, trafficOrder: trafficOrder, pageCodes: pageCodes, queryTop: queryTop, custDemo: custDemo, itemSeries: itemSeries, itemMaster: itemMaster, NONE: NONE, COUP_MAP: COUP_MAP,
     supplyList: supplyList, otherSaleList: otherSaleList, supplyBoxes: supplyBoxes,
     itemInfo: itemInfo, priceAt: priceAt, priceMerge: priceMerge, ITEM_PARTS: ITEM_PARTS, kakaoOrders: kakaoOrders, kakaoMapOf: kakaoMapOf, KAKAO_MAP: KAKAO_MAP, isNoErp: isNoErp,
     itemTrend: itemTrend, itemOther: itemOther, itemDays: itemDays, trendBuckets: trendBuckets,
