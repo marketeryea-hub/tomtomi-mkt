@@ -544,6 +544,22 @@
     [['camp', '캠페인 기준'], ['day', '일자 기준'], ['item', '상품 기준']].forEach(function (v) { h += '<button type="button" class="chip" data-act="adview" data-key="' + v[0] + '" aria-pressed="' + (S.adView === v[0]) + '">' + v[1] + '</button>'; });
     return h + '</div>';
   }
+  /* ───────── 표 머리글 정렬 (광고 메뉴) ─────────
+   * 칸 이름을 누를 때마다 내림차순 ▼ → 오름차순 ▲ → 해제. 값이 없는 줄('-')은 늘 맨 아래. 표마다 따로 기억(S.ts[표])
+   */
+  function tsOf(tbl) { return S.ts && S.ts[tbl] || null; }
+  function tsTh(tbl, k, label, cls) {
+    var o = tsOf(tbl), on = o && o.k === String(k);
+    if (EXPORT_ALL) return '<th scope="col" class="' + (cls || 'r') + '">' + label + '</th>';
+    return '<th scope="col" class="' + (cls || 'r') + '" aria-sort="' + (on ? (o.dir === 'asc' ? 'ascending' : 'descending') : 'none') + '"><button type="button" class="thsort' + (on ? ' on' : '') + '" data-act="tsort" data-key="' + tbl + '|' + k + '" title="누를 때마다 내림차순, 오름차순, 정렬 해제">' + label + (on ? (o.dir === 'asc' ? ' ▲' : ' ▼') : '') + '</button></th>';
+  }
+  function tsSort(tbl, arr, get) {
+    var o = tsOf(tbl); if (!o) return arr;
+    function bad(v) { return v === null || v === undefined || (typeof v === 'number' && isNaN(v)); }
+    return arr.slice().sort(function (a, b) { var x = get(a, o.k), y = get(b, o.k); if (bad(x)) return bad(y) ? 0 : 1; if (bad(y)) return -1; return o.dir === 'asc' ? x - y : y - x; });
+  }
+  // 캠페인 표 같은 집계(m)에서 정렬 값 꺼내기
+  function tsM(m, k) { return k === 'roas' ? C.ratio(m.rev, m.cost) : k === 'ctr' ? C.ratio(m.clicks, m.imp) : m[k]; }
   function viewAds() {
     if (S.adView === 'item') return adViewToggle() + viewAdItem();
     var M = adsModel(), md = S.ad, t = M.t, pt = M.pt, has = M.has, R = C.ratio, h = adViewToggle();
@@ -612,10 +628,10 @@
     h += '<span class="note">' + (ctx ? '조회 기간이 짧아 최근 14일 흐름을 함께 보여줍니다. 색칠된 부분이 조회 기간입니다.' : UNIT_NAME[M.unit] + ' 단위' + (S.unit === 'auto' ? ' (기간 길이에 맞춰 자동 선택)' : '') + '.') + ' 차트에 마우스를 올리면 그 날짜의 값이 보입니다.</span></section>';
 
     // 표
-    var cols = adsColumns(md), list = dateOrder(M.rows.slice().reverse()), pg = pageOf(list);
+    var cols = adsColumns(md), list = tsSort('adp', dateOrder(M.rows.slice().reverse()), function (o, k) { return cols[+k] ? cols[+k][1](o) : null; }), pg = pageOf(list);
     h += '<div class="row"><section class="card grow3 flush" aria-label="기간별 광고 실적"><div class="card-h pad"><h2>' + UNIT_NAME[M.unit] + '별 실적</h2><span class="hint">합계는 조회 기간 전체</span><button type="button" class="chip" data-act="adcsv">엑셀로 받기 (CSV)</button></div><div class="scroll">';
     h += '<table class="tbl"><thead><tr><th scope="col">' + (M.unit === 'day' ? '날짜' : '기간') + '</th>';
-    cols.forEach(function (c) { h += '<th scope="col" class="r">' + c[0] + '</th>'; });
+    cols.forEach(function (c, ci) { h += tsTh('adp', ci, c[0]); });
     h += '</tr></thead><tbody>';
     pg.rows.forEach(function (o) {
       h += '<tr><th scope="row">' + (M.unit === 'day' ? dot(o.key) : esc(o.label)) + '</th>';
@@ -684,11 +700,9 @@
     if (TR.has) h += '<div class="ref" style="margin:0 18px 12px"><b>참고: 같은 기간 인스타그램, 페이스북 → 스토어</b><span>방문 ' + n0(TR.visits) + ', 주문 ' + n0(TR.orders) + '건, 매출 ' + n0(TR.rev) + '원 (네이버 유입 데이터 기준, 광고가 아닌 게시물 유입도 섞여 있어 소재별로는 나눌 수 없습니다)</span></div>';
     h += '<div class="pchips pad" role="group" aria-label="꼬리표로 거르기"><button type="button" class="chip" data-act="mtag" data-key="" aria-pressed="' + (!S.mtag) + '">전체</button>';
     ['hog', 'tired', 'good'].forEach(function (t) { h += '<button type="button" class="chip" data-act="mtag" data-key="' + t + '" aria-pressed="' + (S.mtag === t) + '" title="' + esc(metaTagDesc(t)) + '"><span class="mtag ' + META_TAG[t][1] + '">' + META_TAG[t][0] + '</span> <small>' + cnt[t] + '</small></button>'; });
-    h += '<span class="hint" style="margin-left:auto">정렬</span>';
-    [['cost', '광고비'], ['ctr', 'CTR 높은'], ['cpc', 'CPC 낮은'], ['imp', '노출']].forEach(function (o) { h += '<button type="button" class="chip" data-act="msort" data-key="' + o[0] + '" aria-pressed="' + (S.msort === o[0]) + '">' + o[1] + '</button>'; });
-    h += '</div>';
-    var list = metaSorted(MA.list.filter(function (a) { return a.cost > 0 || a.imp > 0; }).filter(function (a) { return !S.mtag || a.tags.indexOf(S.mtag) >= 0; })), pg = pageOf(list, 10, 'mapage');
-    h += '<div class="scroll"><table class="tbl wrap mtbl"><thead><tr><th scope="col"><span class="sr">고르기</span></th><th scope="col">이미지</th><th scope="col">소재</th><th scope="col" class="r">광고비</th><th scope="col" class="r">비중</th><th scope="col" class="r">노출</th><th scope="col" class="r">' + lk + '클릭</th><th scope="col" class="r">' + lk + 'CTR</th><th scope="col" class="r">CPC</th><th scope="col" class="r">CPM</th><th scope="col" class="r" title="메타가 계산한 최근 7일 빈도 (연동된 소재만)">7일 빈도</th><th scope="col" class="r">결과</th><th scope="col">상태</th></tr></thead><tbody>';
+    h += '<span class="hint" style="margin-left:auto">표 머리글을 누르면 정렬돼요</span></div>';
+    var list = tsSort('mt', metaSorted(MA.list.filter(function (a) { return a.cost > 0 || a.imp > 0; }).filter(function (a) { return !S.mtag || a.tags.indexOf(S.mtag) >= 0; })), function (a, k) { return k === 'freq' ? (a.f7 ? a.f7.freq : null) : a[k]; }), pg = pageOf(list, 10, 'mapage');
+    h += '<div class="scroll"><table class="tbl wrap mtbl"><thead><tr><th scope="col"><span class="sr">고르기</span></th><th scope="col">이미지</th><th scope="col">소재</th>' + tsTh('mt', 'cost', '광고비') + tsTh('mt', 'share', '비중') + tsTh('mt', 'imp', '노출') + tsTh('mt', 'link', lk + '클릭') + tsTh('mt', 'ctr', lk + 'CTR') + tsTh('mt', 'cpc', 'CPC') + tsTh('mt', 'cpm', 'CPM') + tsTh('mt', 'freq', '7일 빈도') + '<th scope="col" class="r">결과</th><th scope="col">상태</th></tr></thead><tbody>';
     if (!list.length) h += '<tr><td colspan="13" class="none">' + (S.mtag ? '이 꼬리표가 붙은 소재가 없습니다.' : '이 기간에 메타 광고 기록이 없습니다.') + '</td></tr>';
     pg.rows.forEach(function (a) {
       var on = S.msel.indexOf(a.key) >= 0, img = a.adId && MT.imgs[a.adId], ct = a.ctr === null ? '-' : pct1(a.ctr);
@@ -850,13 +864,16 @@
   function adDayHtml(md) {
     if (!S.adOpen) S.adOpen = {};
     var cp = md === 'coupang', sold = cp && S.acBasis === 'sold', basis = cp ? S.acBasis : 'ad', h = '';
-    var days = C.adPathSeries(DATA, md, S.from, S.to, basis, {}).filter(function (o) { return o.cost || o.rev || o.clicks || o.imp; }).map(function (o) { return o.d; }).reverse();
-    days = dateOrder(days);
+    var dser = C.adPathSeries(DATA, md, S.from, S.to, basis, {}).filter(function (o) { return o.cost || o.rev || o.clicks || o.imp; }), dmap = {};
+    dser.forEach(function (o) { dmap[o.d] = o; });
+    var days = dateOrder(dser.map(function (o) { return o.d; }).reverse());
+    days = tsSort('add', days, function (d, k) { return tsM(dmap[d], k); });
+    function srt(arr) { return tsSort('add', arr, function (x, k) { return tsM(x.m, k); }); }
     var pg = pageOf(days, 10, 'adpage');
     h += '<section class="card flush" aria-label="일자 기준"><div class="card-h pad"><h2>날짜 ▸ 캠페인 ▸ 광고그룹 ▸ 상품</h2><span class="hint">날짜를 누르면 그날 어떤 캠페인, 상품에 돈을 썼는지 펼쳐져요</span>';
     if (cp) [['ad', '광고한 상품 기준'], ['sold', '팔린 상품 기준']].forEach(function (b) { h += '<button type="button" class="chip" data-act="acbasis" data-key="' + b[0] + '" aria-pressed="' + (S.acBasis === b[0]) + '">' + b[1] + '</button>'; });
     h += '<button type="button" class="chip" data-act="adopenall">' + (pg.rows.every(function (d) { return S.adOpen['d|' + d]; }) && pg.rows.length ? '이 쪽 모두 접기' : '이 쪽 모두 펼치기') + '</button></div>' + adCoverHtml(md) + '<div class="scroll">';
-    h += '<table class="tbl wrap adtree adday"><thead><tr><th scope="col">날짜 / 캠페인 / 광고그룹 / 상품</th><th scope="col" class="r">광고비</th><th scope="col" class="r">광고매출</th><th scope="col" class="r">ROAS</th><th scope="col" class="r">클릭</th><th scope="col" class="r">CTR</th><th scope="col" class="r">' + (cp ? '주문' : '전환') + '</th>' + (cp ? '<th scope="col" class="r">판매 수량</th>' : '') + '</tr></thead><tbody>';
+    h += '<table class="tbl wrap adtree adday"><thead><tr><th scope="col">날짜 / 캠페인 / 광고그룹 / 상품</th>' + tsTh('add', 'cost', '광고비') + tsTh('add', 'rev', '광고매출') + tsTh('add', 'roas', 'ROAS') + tsTh('add', 'clicks', '클릭') + tsTh('add', 'ctr', 'CTR') + tsTh('add', 'conv', cp ? '주문' : '전환') + (cp ? tsTh('add', 'qty', '판매 수량') : '') + '</tr></thead><tbody>';
     function cells(m, lvl) {
       var hideCost = sold && lvl === 3;
       return '<td class="r num' + (lvl < 3 ? ' b' : '') + '">' + (hideCost ? '-' : n0(m.cost)) + '</td><td class="r num">' + n0(m.rev) + '</td><td class="r num">' + (hideCost ? '-' : roasText(C.ratio(m.rev, m.cost))) + '</td><td class="r num">' + (hideCost ? '-' : n0(m.clicks)) + '</td><td class="r num">' + (hideCost ? '-' : pct1(C.ratio(m.clicks, m.imp))) + '</td><td class="r num">' + n0(m.conv) + '</td>' + (cp ? '<td class="r num">' + n0(m.qty) + '</td>' : '');
@@ -867,15 +884,15 @@
       var T = adDayTree(md, d), dk = 'd|' + d, dop = EXPORT_ALL || !!S.adOpen[dk];
       h += '<tr class="lv0"><th scope="row"><button type="button" class="exp" data-act="adopen" data-key="' + esc(dk) + '" aria-expanded="' + dop + '">' + (dop ? '▾ ' : '▸ ') + dot(d) + ' <small class="zero">' + DOW[new Date(d + 'T00:00:00').getDay()] + '</small></button></th>' + cells(T.total, 0) + '</tr>';
       if (!dop) return;
-      T.camps.forEach(function (c) {
+      srt(T.camps).forEach(function (c) {
         var ck = 'c|' + d + '|' + c.name, co = EXPORT_ALL || !!S.adOpen[ck];
         h += '<tr class="lv1"><th scope="row"><button type="button" class="exp" data-act="adopen" data-key="' + esc(ck) + '" aria-expanded="' + co + '">' + (co ? '▾ ' : '▸ ') + esc(c.name) + '</button></th>' + cells(c.m, 1) + '</tr>';
         if (!co) return;
-        c.groups.forEach(function (g) {
+        srt(c.groups).forEach(function (g) {
           var gk = 'g|' + d + '|' + c.name + '|' + g.name, go = EXPORT_ALL || !!S.adOpen[gk], hasI = g.items.length > 0;
           h += '<tr class="lv2"><th scope="row">' + (hasI ? '<button type="button" class="exp" data-act="adopen" data-key="' + esc(gk) + '" aria-expanded="' + go + '">' + (go ? '▾ ' : '▸ ') + esc(g.name) + '</button>' : '<span class="iname">' + esc(g.name) + '</span>') + '</th>' + cells(g.m, 2) + '</tr>';
           if (!go) return;
-          g.items.forEach(function (it) { h += '<tr class="lv3"><th scope="row">' + adItemLabel(T, it.key) + '</th>' + cells(it.m, 3) + '</tr>'; });
+          srt(g.items).forEach(function (it) { h += '<tr class="lv3"><th scope="row">' + adItemLabel(T, it.key) + '</th>' + cells(it.m, 3) + '</tr>'; });
         });
       });
     });
@@ -888,16 +905,17 @@
   function metaDayHtml() {
     if (!S.adOpen) S.adOpen = {};
     var basis = C.metaAds(DATA, S.from, S.to).basis, lk = basis === 'link' ? '링크 ' : '', h = '';
-    var days = dateOrder(C.metaDaily(DATA, null, S.from, S.to, basis).filter(function (o) { return o.cost || o.imp; }).map(function (o) { return o; }).reverse()), pg = pageOf(days, 10, 'adpage');
+    function mg(a, k) { return a[k]; }
+    var days = tsSort('mdd', dateOrder(C.metaDaily(DATA, null, S.from, S.to, basis).filter(function (o) { return o.cost || o.imp; }).map(function (o) { return o; }).reverse()), mg), pg = pageOf(days, 10, 'adpage');
     h += '<section class="card flush" aria-label="일자 기준"><div class="card-h pad"><h2>날짜 ▸ 소재</h2><span class="hint">날짜를 누르면 그날 소재별 광고비와 ' + lk + 'CTR이 펼쳐져요</span></div><div class="scroll">';
-    h += '<table class="tbl wrap adtree adday"><thead><tr><th scope="col">날짜 / 소재</th><th scope="col" class="r">광고비</th><th scope="col" class="r">노출</th><th scope="col" class="r">' + lk + '클릭</th><th scope="col" class="r">' + lk + 'CTR</th><th scope="col" class="r">CPC</th><th scope="col" class="r">CPM</th></tr></thead><tbody>';
+    h += '<table class="tbl wrap adtree adday"><thead><tr><th scope="col">날짜 / 소재</th>' + tsTh('mdd', 'cost', '광고비') + tsTh('mdd', 'imp', '노출') + tsTh('mdd', 'link', lk + '클릭') + tsTh('mdd', 'ctr', lk + 'CTR') + tsTh('mdd', 'cpc', 'CPC') + tsTh('mdd', 'cpm', 'CPM') + '</tr></thead><tbody>';
     function cells(a, b) { return '<td class="r num' + (b ? ' b' : '') + '">' + n0(a.cost) + '</td><td class="r num">' + n0(a.imp) + '</td><td class="r num">' + n0(a.link) + '</td><td class="r num">' + pct1(a.ctr) + '</td><td class="r num">' + fmtBy(a.cpc, 'n') + '</td><td class="r num">' + fmtBy(a.cpm, 'n') + '</td>'; }
     if (!days.length) h += '<tr><td colspan="7" class="none">이 기간에 메타 광고 기록이 없습니다.</td></tr>';
     pg.rows.forEach(function (o) {
       var dk = 'm|' + o.d, op = EXPORT_ALL || !!S.adOpen[dk];
       h += '<tr class="lv0"><th scope="row"><button type="button" class="exp" data-act="adopen" data-key="' + esc(dk) + '" aria-expanded="' + op + '">' + (op ? '▾ ' : '▸ ') + dot(o.d) + ' <small class="zero">' + DOW[new Date(o.d + 'T00:00:00').getDay()] + '</small></button></th>' + cells(o, true) + '</tr>';
       if (!op) return;
-      C.metaAds(DATA, o.d, o.d).list.filter(function (a) { return a.cost > 0 || a.imp > 0; }).forEach(function (a) { h += '<tr class="lv2"><th scope="row">' + esc(metaName(a)) + (a.set && a.ad ? ' <small class="zero">' + esc(a.set) + '</small>' : '') + '</th>' + cells(a) + '</tr>'; });
+      tsSort('mdd', C.metaAds(DATA, o.d, o.d).list.filter(function (a) { return a.cost > 0 || a.imp > 0; }), mg).forEach(function (a) { h += '<tr class="lv2"><th scope="row">' + esc(metaName(a)) + (a.set && a.ad ? ' <small class="zero">' + esc(a.set) + '</small>' : '') + '</th>' + cells(a) + '</tr>'; });
     });
     h += '</tbody></table>' + pagerHtml(pg) + '</div></section>';
     return h;
@@ -907,22 +925,23 @@
     h += '<section class="card flush" aria-label="캠페인 분석"><div class="card-h pad"><h2>캠페인 ▸ 광고그룹 ▸ 상품</h2><span class="hint">이름을 누르면 펼치고, [추이]를 누르면 아래 차트가 그 줄로 바뀝니다</span>';
     if (cp) [['ad', '광고한 상품 기준'], ['sold', '팔린 상품 기준']].forEach(function (b) { h += '<button type="button" class="chip" data-act="acbasis" data-key="' + b[0] + '" aria-pressed="' + (S.acBasis === b[0]) + '">' + b[1] + '</button>'; });
     h += '<button type="button" class="chip" data-act="accsv">엑셀로 받기 (CSV)</button></div>' + adCoverHtml(md) + (md === 'sa' ? saCreativeNote() : '') + '<div class="scroll">';
-    h += '<table class="tbl wrap adtree"><thead><tr><th scope="col">캠페인 / 광고그룹 / 상품</th><th scope="col" class="r">광고비</th><th scope="col" class="r">광고매출</th><th scope="col" class="r">ROAS</th><th scope="col" class="r">클릭</th><th scope="col" class="r">CTR</th><th scope="col" class="r">' + (cp ? '주문' : '전환') + '</th>' + (cp ? '<th scope="col" class="r">판매 수량</th>' : '') + '<th scope="col"></th></tr></thead><tbody>';
+    h += '<table class="tbl wrap adtree"><thead><tr><th scope="col">캠페인 / 광고그룹 / 상품</th>' + tsTh('adt', 'cost', '광고비') + tsTh('adt', 'rev', '광고매출') + tsTh('adt', 'roas', 'ROAS') + tsTh('adt', 'clicks', '클릭') + tsTh('adt', 'ctr', 'CTR') + tsTh('adt', 'conv', cp ? '주문' : '전환') + (cp ? tsTh('adt', 'qty', '판매 수량') : '') + '<th scope="col"></th></tr></thead><tbody>';
+    function srt(arr) { return tsSort('adt', arr, function (x, k) { return tsM(x.m, k); }); }
     function cells(m, lvl) {
       var hideCost = sold && lvl === 3;
       return '<td class="r num' + (lvl < 3 ? ' b' : '') + '">' + (hideCost ? '-' : n0(m.cost)) + '</td><td class="r num">' + n0(m.rev) + '</td><td class="r num">' + (hideCost ? '-' : roasText(C.ratio(m.rev, m.cost))) + '</td><td class="r num">' + (hideCost ? '-' : n0(m.clicks)) + '</td><td class="r num">' + (hideCost ? '-' : pct1(C.ratio(m.clicks, m.imp))) + '</td><td class="r num">' + n0(m.conv) + '</td>' + (cp ? '<td class="r num">' + n0(m.qty) + '</td>' : '');
     }
     function selBtn(path) { var k = JSON.stringify(path), on = S.acSel && JSON.stringify(S.acSel) === k; return '<td><button type="button" class="chip mini" data-act="acsel" data-key="' + esc(k) + '" aria-pressed="' + !!on + '">추이</button></td>'; }
     if (!T.camps.length) h += '<tr><td colspan="9" class="none">이 기간에 집행 기록이 없습니다.</td></tr>';
-    T.camps.forEach(function (c) {
+    srt(T.camps).forEach(function (c) {
       var ck = 'c|' + c.name, co = EXPORT_ALL || !!S.acOpen[ck];
       h += '<tr class="lv1"><th scope="row"><button type="button" class="exp" data-act="acopen" data-key="' + esc(ck) + '" aria-expanded="' + co + '">' + (co ? '▾ ' : '▸ ') + esc(c.name) + '</button></th>' + cells(c.m, 1) + selBtn({ camp: c.name }) + '</tr>';
       if (!co) return;
-      c.groups.forEach(function (g) {
+      srt(c.groups).forEach(function (g) {
         var gk = 'g|' + c.name + '|' + g.name, go = EXPORT_ALL || !!S.acOpen[gk], hasI = g.items.length > 0;
         h += '<tr class="lv2"><th scope="row">' + (hasI ? '<button type="button" class="exp" data-act="acopen" data-key="' + esc(gk) + '" aria-expanded="' + go + '">' + (go ? '▾ ' : '▸ ') + esc(g.name) + '</button>' : '<span class="iname">' + esc(g.name) + '</span>') + '</th>' + cells(g.m, 2) + selBtn({ camp: c.name, group: g.name }) + '</tr>';
         if (!go) return;
-        g.items.forEach(function (it) { h += '<tr class="lv3"><th scope="row">' + adItemLabel(T, it.key) + '</th>' + cells(it.m, 3) + selBtn({ camp: c.name, group: g.name, item: it.key }) + '</tr>'; });
+        srt(g.items).forEach(function (it) { h += '<tr class="lv3"><th scope="row">' + adItemLabel(T, it.key) + '</th>' + cells(it.m, 3) + selBtn({ camp: c.name, group: g.name, item: it.key }) + '</tr>'; });
       });
     });
     if (T.camps.length) h += '<tr class="sum"><th scope="row">합계</th>' + cells(T.total, 1) + '<td></td></tr>';
@@ -935,8 +954,8 @@
     h += ser.length >= 2 ? chartSvg(ser, null, null, { line: '광고매출', bar: '광고비', unit: '원' }) : '<p class="note">조회 기간이 하루라서 추이 차트는 생략했습니다. 기간을 넓히면 차트가 나옵니다.</p>';
     h += '<span class="note">' + (byMonth ? '월별' : '날짜별') + ' 합계' + (sold && path.item ? '. 팔린 상품 기준이라 광고비는 그 상품이 팔린 줄에 붙은 광고비만 잡힙니다.' : '') + '</span>';
     // 고른 줄의 날짜별 표 (2026-11-27 예영: 캠페인 기준 추이에도 날짜별 숫자)
-    var drows = dateOrder(rows.filter(function (o) { return o.cost || o.rev || o.clicks || o.imp; }).reverse()), dpg = pageOf(drows, 10, 'atpage');
-    h += '<h3 class="plh">날짜별: ' + esc(title) + '</h3><div class="scroll"><table class="tbl"><thead><tr><th scope="col">날짜</th><th scope="col" class="r">광고비</th><th scope="col" class="r">광고매출</th><th scope="col" class="r">ROAS</th><th scope="col" class="r">노출</th><th scope="col" class="r">클릭</th><th scope="col" class="r">CTR</th><th scope="col" class="r">' + (cp ? '주문' : '전환') + '</th></tr></thead><tbody>';
+    var drows = tsSort('atd', dateOrder(rows.filter(function (o) { return o.cost || o.rev || o.clicks || o.imp; }).reverse()), tsM), dpg = pageOf(drows, 10, 'atpage');
+    h += '<h3 class="plh">날짜별: ' + esc(title) + '</h3><div class="scroll"><table class="tbl"><thead><tr><th scope="col">날짜</th>' + tsTh('atd', 'cost', '광고비') + tsTh('atd', 'rev', '광고매출') + tsTh('atd', 'roas', 'ROAS') + tsTh('atd', 'imp', '노출') + tsTh('atd', 'clicks', '클릭') + tsTh('atd', 'ctr', 'CTR') + tsTh('atd', 'conv', cp ? '주문' : '전환') + '</tr></thead><tbody>';
     if (!drows.length) h += '<tr><td colspan="8" class="none">이 기간에 기록이 없습니다.</td></tr>';
     dpg.rows.forEach(function (o) { h += '<tr><th scope="row" class="num">' + dot(o.d) + ' <small class="zero">' + DOW[new Date(o.d + 'T00:00:00').getDay()] + '</small></th><td class="r num b">' + n0(o.cost) + '</td><td class="r num">' + n0(o.rev) + '</td><td class="r num">' + roasText(C.ratio(o.rev, o.cost)) + '</td><td class="r num">' + n0(o.imp) + '</td><td class="r num">' + n0(o.clicks) + '</td><td class="r num">' + pct1(C.ratio(o.clicks, o.imp)) + '</td><td class="r num">' + n0(o.conv) + '</td></tr>'; });
     h += '</tbody></table>' + pagerHtml(dpg) + '</div></div>';
@@ -3406,6 +3425,7 @@
     else if (act === 'ad') S.ad = key;
     else if (act === 'mtag') { S.mtag = key; S.mapage = 0; }
     else if (act === 'msort') { S.msort = key; S.mapage = 0; }
+    else if (act === 'tsort') { var tb = key.split('|')[0], tk = key.split('|')[1]; if (!S.ts) S.ts = {}; var cur = S.ts[tb]; S.ts[tb] = !cur || cur.k !== tk ? { k: tk, dir: 'desc' } : cur.dir === 'desc' ? { k: tk, dir: 'asc' } : null; S.page = 0; S.adpage = 0; S.mapage = 0; S.atpage = 0; }
     else if (act === 'mselclear') S.msel = [];
     else if (act === 'logall') S.logAll = !S.logAll;
     else if (act === 'kksave') { kakaoSave(); return; }
