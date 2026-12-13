@@ -554,8 +554,8 @@ button.brand:focus-visible { outline: 2px solid var(--accent); outline-offset: 2
 /* 당해누계 합계 줄, 소재 표 정렬 버튼 */
 .pace-sum { font-size: 22px; font-weight: 800; }
 .pace-sum small { font-size: 14px; font-weight: 600; margin-left: 2px; color: var(--sub); }
-.tbl.hcr .thsort { background: none; border: 0; padding: 4px 2px; font: inherit; font-weight: 700; color: inherit; cursor: pointer; white-space: nowrap; min-height: 32px; }
-.tbl.hcr .thsort:hover, .tbl.hcr .thsort.on { color: var(--accent-deep); }
+.tbl .thsort { background: none; border: 0; padding: 4px 2px; font: inherit; font-weight: 700; color: inherit; cursor: pointer; white-space: nowrap; min-height: 32px; }
+.tbl .thsort:hover, .tbl .thsort.on { color: var(--accent-deep); }
 .pace-fill.y { background: #FFC81E; }
 .pace-track:has(.pace-fill.y) .pace-pct.in { color: #4A3600; }
 
