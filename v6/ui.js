@@ -287,17 +287,19 @@
     h += chartSvg(cur, prev, ctx ? hlRange(cur) : null);
     h += '<span class="note">선은 실매출(왼쪽 눈금), 막대는 스토어 광고비(네이버SA + 메타 + 애드부스트)입니다. 차트에 마우스를 올리면 그 날짜의 값이 보입니다.</span></section>';
 
-    h += '<section class="card grow1" aria-label="판매 SKU 순위"><div class="card-h"><h2>판매 SKU 순위</h2><span class="hint">네이버, 순 수량</span></div>';
-    if (!DATA.skuMap.length || !DATA.orders.length) h += '<span class="note">주문조회 파일과 매핑표가 올라오면 표시됩니다.</span>';
-    else {
-      var sk = C.skuAggregate(DATA, S.from, S.to).filter(function (o) { return o.net > 0; }).slice(0, 5), top = sk.length ? sk[0].net : 1;
-      if (!sk.length) h += '<span class="note">이 기간에 주문이 없습니다.</span>';
-      sk.forEach(function (o) {
-        h += '<div class="bar-item"><span title="' + esc(o.code) + '">' + esc(o.name || o.code) + '</span><b class="num">' + o.net.toLocaleString('ko-KR') + '</b></div>';
-        h += '<div class="bar-track"><div class="bar-fill" style="width:' + Math.max(2, Math.round(o.net / top * 100)) + '%"></div></div>';
-      });
-      h += '<span class="note">주문일 기준, 취소/반품 제외. 세트는 구성품으로 나눠 셉니다.</span>';
-    }
+    // 판매 SKU 순위: 모든 채널 수량 합 순위 + 채널별로 나눠 보여 준다 (예영 2026-12-15)
+    var HX = itemModel(S.from, S.to), HCH = [['naver', '네이버'], ['coupang', '쿠팡로켓'], ['other', '기타마켓']];
+    var hsk = Object.keys(HX.rows).filter(function (c) { return c !== C.NONE; }).map(function (c) { var r = HX.rows[c], q = {}; HCH.forEach(function (x) { q[x[0]] = r.ch[x[0]].qty; }); return { code: c, q: q, tot: q.naver + q.coupang + q.other }; }).filter(function (o) { return o.tot > 0; }).sort(function (a, b) { return b.tot - a.tot; });
+    var hnone = HX.rows[C.NONE] ? HX.rows[C.NONE].ch.naver.qty + HX.rows[C.NONE].ch.coupang.qty + HX.rows[C.NONE].ch.other.qty : 0, htop = hsk.length ? hsk[0].tot : 1;
+    h += '<section class="card grow1" aria-label="판매 SKU 순위"><div class="card-h"><h2>판매 SKU 순위</h2><span class="hint">모든 채널, 수량</span></div>';
+    h += '<div class="skulg">' + HCH.map(function (x) { return '<span><i class="sw ch-' + x[0] + '"></i>' + x[1] + '</span>'; }).join('') + '</div>';
+    if (!hsk.length) h += '<span class="note">이 기간에 판매가 없습니다.</span>';
+    hsk.slice(0, 5).forEach(function (o, i) {
+      h += '<div class="bar-item"><span title="' + esc(o.code) + '"><i class="rk">' + (i + 1) + '</i>' + esc(itemName(HX, o.code) || o.code) + '</span><b class="num">' + n0(o.tot) + '</b></div>';
+      h += '<div class="bar-track skubar"><div class="skuin" style="width:' + Math.max(2, Math.round(o.tot / htop * 100)) + '%">' + HCH.map(function (x) { return o.q[x[0]] > 0 ? '<div class="seg ch-' + x[0] + '" style="flex:' + o.q[x[0]] + '" title="' + x[1] + ' ' + n0(o.q[x[0]]) + '개"></div>' : ''; }).join('') + '</div></div>';
+      h += '<div class="skuch">' + HCH.filter(function (x) { return o.q[x[0]] > 0; }).map(function (x) { return x[1] + ' <b>' + n0(o.q[x[0]]) + '</b>'; }).join(' / ') + '</div>';
+    });
+    h += '<span class="note">네이버 = 주문일 기준 순 수량(세트는 구성품으로 나눠 셈), 쿠팡로켓 = 입고(발주) 수량, 기타마켓 = 입력한 수량.' + (hnone > 0 ? ' 품목을 모르는 판매 ' + n0(hnone) + '개는 순위에서 뺐어요 (옵션 매핑표에서 채우면 들어가요).' : '') + '</span>';
     h += '</section>';
     h += '</div>';
 
