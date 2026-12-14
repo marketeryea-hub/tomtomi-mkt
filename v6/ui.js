@@ -294,11 +294,11 @@
     h += '<section class="card grow1" aria-label="판매 SKU 순위"><div class="card-h"><h2>판매 SKU 순위</h2><span class="hint">모든 채널, 수량</span></div>';
     h += '<div class="skulg">' + HCH.map(function (x) { return '<span><i class="sw ch-' + x[0] + '"></i>' + x[1] + '</span>'; }).join('') + '</div>';
     if (!hsk.length) h += '<span class="note">이 기간에 판매가 없습니다.</span>';
-    // 10개씩 넘겨 보기 (간격을 줄여 한 쪽에 10개)
-    var hpg = Math.max(1, Math.ceil(hsk.length / 10)); if (!(S.hskpage >= 0)) S.hskpage = 0; if (S.hskpage >= hpg) S.hskpage = hpg - 1;
+    // 5개씩 넘겨 보기 (예영 2026-12-15: 10개는 카드가 너무 길어짐)
+    var HN = 5, hpg = Math.max(1, Math.ceil(hsk.length / HN)); if (!(S.hskpage >= 0)) S.hskpage = 0; if (S.hskpage >= hpg) S.hskpage = hpg - 1;
     h += '<div class="skulist">';
-    hsk.slice(S.hskpage * 10, S.hskpage * 10 + 10).forEach(function (o, i) {
-      h += '<div class="skurow"><div class="skutop"><span title="' + esc(o.code) + '"><i class="rk">' + (S.hskpage * 10 + i + 1) + '</i>' + esc(itemName(HX, o.code) || o.code) + '</span><b class="num">' + n0(o.tot) + '</b></div>';
+    hsk.slice(S.hskpage * HN, S.hskpage * HN + HN).forEach(function (o, i) {
+      h += '<div class="skurow"><div class="skutop"><span title="' + esc(o.code) + '"><i class="rk">' + (S.hskpage * HN + i + 1) + '</i>' + esc(itemName(HX, o.code) || o.code) + '</span><b class="num">' + n0(o.tot) + '</b></div>';
       h += '<div class="skubot"><div class="bar-track skubar"><div class="skuin" style="width:' + Math.max(2, Math.round(o.tot / htop * 100)) + '%">' + HCH.map(function (x) { return o.q[x[0]] > 0 ? '<div class="seg ch-' + x[0] + '" style="flex:' + o.q[x[0]] + '" title="' + x[1] + ' ' + n0(o.q[x[0]]) + '개"></div>' : ''; }).join('') + '</div></div>';
       h += '<span class="skuch">' + HCH.filter(function (x) { return o.q[x[0]] > 0; }).map(function (x) { return '<i class="dot ch-' + x[0] + '"></i>' + n0(o.q[x[0]]); }).join(' ') + '</span></div></div>';
     });
