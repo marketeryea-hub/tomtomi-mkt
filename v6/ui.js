@@ -294,11 +294,16 @@
     h += '<section class="card grow1" aria-label="판매 SKU 순위"><div class="card-h"><h2>판매 SKU 순위</h2><span class="hint">모든 채널, 수량</span></div>';
     h += '<div class="skulg">' + HCH.map(function (x) { return '<span><i class="sw ch-' + x[0] + '"></i>' + x[1] + '</span>'; }).join('') + '</div>';
     if (!hsk.length) h += '<span class="note">이 기간에 판매가 없습니다.</span>';
-    hsk.slice(0, 5).forEach(function (o, i) {
-      h += '<div class="bar-item"><span title="' + esc(o.code) + '"><i class="rk">' + (i + 1) + '</i>' + esc(itemName(HX, o.code) || o.code) + '</span><b class="num">' + n0(o.tot) + '</b></div>';
-      h += '<div class="bar-track skubar"><div class="skuin" style="width:' + Math.max(2, Math.round(o.tot / htop * 100)) + '%">' + HCH.map(function (x) { return o.q[x[0]] > 0 ? '<div class="seg ch-' + x[0] + '" style="flex:' + o.q[x[0]] + '" title="' + x[1] + ' ' + n0(o.q[x[0]]) + '개"></div>' : ''; }).join('') + '</div></div>';
-      h += '<div class="skuch">' + HCH.filter(function (x) { return o.q[x[0]] > 0; }).map(function (x) { return x[1] + ' <b>' + n0(o.q[x[0]]) + '</b>'; }).join(' / ') + '</div>';
+    // 10개씩 넘겨 보기 (간격을 줄여 한 쪽에 10개)
+    var hpg = Math.max(1, Math.ceil(hsk.length / 10)); if (!(S.hskpage >= 0)) S.hskpage = 0; if (S.hskpage >= hpg) S.hskpage = hpg - 1;
+    h += '<div class="skulist">';
+    hsk.slice(S.hskpage * 10, S.hskpage * 10 + 10).forEach(function (o, i) {
+      h += '<div class="skurow"><div class="skutop"><span title="' + esc(o.code) + '"><i class="rk">' + (S.hskpage * 10 + i + 1) + '</i>' + esc(itemName(HX, o.code) || o.code) + '</span><b class="num">' + n0(o.tot) + '</b></div>';
+      h += '<div class="skubot"><div class="bar-track skubar"><div class="skuin" style="width:' + Math.max(2, Math.round(o.tot / htop * 100)) + '%">' + HCH.map(function (x) { return o.q[x[0]] > 0 ? '<div class="seg ch-' + x[0] + '" style="flex:' + o.q[x[0]] + '" title="' + x[1] + ' ' + n0(o.q[x[0]]) + '개"></div>' : ''; }).join('') + '</div></div>';
+      h += '<span class="skuch">' + HCH.filter(function (x) { return o.q[x[0]] > 0; }).map(function (x) { return '<i class="dot ch-' + x[0] + '"></i>' + n0(o.q[x[0]]); }).join(' ') + '</span></div></div>';
     });
+    h += '</div>';
+    if (hpg > 1) h += '<div class="pager skupg"><span class="pnav"><button type="button" class="chip" data-act="page" data-key="newer" data-field="hskpage"' + (S.hskpage === 0 ? ' disabled' : '') + '>‹ 이전</button><span class="num">' + (S.hskpage + 1) + ' / ' + hpg + ' <small>(' + hsk.length + '개)</small></span><button type="button" class="chip" data-act="page" data-key="older" data-field="hskpage"' + (S.hskpage >= hpg - 1 ? ' disabled' : '') + '>다음 ›</button></span></div>';
     h += '<span class="note">네이버 = 주문일 기준 순 수량(세트는 구성품으로 나눠 셈), 쿠팡로켓 = 입고(발주) 수량, 기타마켓 = 입력한 수량.' + (hnone > 0 ? ' 품목을 모르는 판매 ' + n0(hnone) + '개는 순위에서 뺐어요 (옵션 매핑표에서 채우면 들어가요).' : '') + '</span>';
     h += '</section>';
     h += '</div>';
