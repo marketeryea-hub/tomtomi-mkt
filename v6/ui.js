@@ -2288,12 +2288,14 @@
   function iaHist(code) { return DATA.itemInfo.by[code] || []; }
   function iaCur(code) { return C.priceAt(DATA.itemInfo, code, today()); }
   function iaCost(code) { return C.costAt(C.costIndex(DATA.costVer), code, today()); }
+  // 표시용 원가: 직접 입력한 원가 → 없으면 세트 구성품 원가 합 (VAT 포함 값, 화면에서 costEx)
+  function iaCostShow(code) { var c = iaCost(code); if (c) return { v: c, parts: false }; var p = C.partsOf(code) ? C.itemCostAt(DATA, code, today()) : null; return p ? { v: p, parts: true } : null; }
   // 원가 화면 기준: VAT 제외 (2026-12-16 예영). 저장은 지금처럼 VAT 포함(× 1.1)이라 다른 계산은 그대로
   var VATX = 1.1;
   function costEx(v) { return v / VATX; }
   function costIn(v) { return Math.round(v * VATX * 100) / 100; }
   function iaNum(t) { t = String(t === undefined || t === null ? '' : t).trim(); if (!t) return null; var n = parseFloat(t.replace(/[,원\s]/g, '')); return isNaN(n) ? NaN : n; }
-  function iaIsSet(code, name) { return !!C.ITEM_PARTS[code] || C.isNoErp(code) || /세트|\+/.test(name); }
+  function iaIsSet(code, name) { return !!C.partsOf(code) || C.isNoErp(code) || /세트|\+/.test(name); }
   function iaLoadImages() {
     if (IA.imgState !== 'idle') return;
     IA.imgState = 'loading';
@@ -2314,7 +2316,7 @@
     return itemOrder().filter(function (c) { if (c === C.NONE) return false; if (!words.length) return true; var t = (c + ' ' + itemName(X, c)).toLowerCase(); return words.every(function (w) { return t.indexOf(w) >= 0; }); });
   }
   function iaFormOf(code) {
-    var cur = iaCur(code), cost = iaCost(code), f = { code: code, from: today(), cost: cost ? String(Math.round(costEx(cost))) : '', list: cur && cur.list ? String(cur.list) : '' };
+    var cur = iaCur(code), cost = iaCost(code), f = { code: code, from: today(), parts: C.partsOf(code), cost: cost ? String(Math.round(costEx(cost))) : '', list: cur && cur.list ? String(cur.list) : '' };
     iaCols().forEach(function (c) { f['p:' + c[0]] = cur && cur.prices[c[0]] ? String(cur.prices[c[0]]) : ''; });
     return f;
   }
@@ -2325,10 +2327,10 @@
     h += '<th scope="col">적용 시작일</th><th scope="col" class="r">관리</th></tr></thead><tbody>';
     if (!list.length) h += '<tr><td colspan="' + nc + '" class="none">검색 결과가 없습니다.</td></tr>';
     pg.rows.forEach(function (code) {
-      var name = itemName(X, code), cur = iaCur(code), cost = iaCost(code), img = IA.imgs[code], a = avg[code] || {};
+      var name = itemName(X, code), cur = iaCur(code), cs = iaCostShow(code), cost = cs ? cs.v : null, img = IA.imgs[code], a = avg[code] || {};
       h += '<tr' + (IA.edit === code ? ' class="on"' : '') + '><td class="iaimg">' + (EXPORT_ALL ? (img ? '있음' : '') : img ? '<img class="ithumb" src="' + img + '" alt="' + esc(name) + '" data-big="1" tabindex="0">' : '<span class="ithumb none" aria-label="이미지 없음"></span>') + '</td>';
       h += '<th scope="row">' + codeLabel(code) + '</th><td>' + esc(name) + (iaIsSet(code, name) ? ' <span class="chtag wait">세트</span>' : '') + '</td>';
-      h += '<td class="r num">' + (cost ? n0(costEx(cost)) : miss('미입력')) + '</td><td class="r num b">' + (cur && cur.list ? n0(cur.list) : '<span class="zero">-</span>') + '</td>';
+      h += '<td class="r num">' + (cost ? n0(costEx(cost)) + (cs.parts && !EXPORT_ALL ? '<small class="iasub">구성품 합</small>' : '') : miss('미입력')) + '</td><td class="r num b">' + (cur && cur.list ? n0(cur.list) : '<span class="zero">-</span>') + '</td>';
       cols.forEach(function (c) {
         var v = cur && cur.prices[c[0]], sub = [];
         if (v && cost) sub.push('마진 ' + pctOf(v - cost, v));
@@ -2343,7 +2345,8 @@
         var f = IA.form;
         var inp = function (label, field, hint) { return '<label><span>' + label + '</span><input type="text" inputmode="numeric" data-ia="' + esc(field) + '" value="' + esc(f[field]) + '" placeholder="비워 두면 없음" autocomplete="off">' + (hint ? '<small>' + hint + '</small>' : '') + '</label>'; };
         h += '<tr class="iaform"><td colspan="' + nc + '"><div class="pform"><label><span>적용 시작일</span><input type="date" data-ia="from" value="' + esc(f.from) + '"><small>이 날짜부터 아래 가격을 씁니다. 이전 가격은 이력에 남습니다</small></label>';
-        h += inp('원가 (VAT 제외)', 'cost', '비워 두면 원가는 그대로. VAT 제외 금액 (예: 3,070)') + inp('정가 (소비자가)', 'list');
+        if (iaIsSet(code, name)) h += '<label class="wide"><span>구성 품목코드 (세트)</span><input type="text" data-ia="parts" value="' + esc(f.parts || '') + '" placeholder="예: SOCD-0321 + SOCD-0320" autocomplete="off"><small>원가를 비워 두면 구성품 원가 합으로 계산. 같은 품목 2개는 SOMD-0006 * 2. 지우면 구성 없음</small></label>';
+        h += inp('원가 (VAT 제외)', 'cost', '비워 두면 원가는 그대로' + (iaIsSet(code, name) ? ' (세트는 구성품 합)' : '') + '. VAT 제외 금액 (예: 3,070)') + inp('정가 (소비자가)', 'list');
         cols.forEach(function (c) { h += inp(esc(c[1]) + ' 판매가', 'p:' + c[0]); });
         h += '<label><span>이미지</span><input type="file" accept="image/*" data-act="iaimg" data-key="' + esc(code) + '"><small>사진을 고르면 작게 줄여서 바로 저장합니다</small></label></div>';
         h += '<p class="note" id="iamsg"' + (IA.err ? '' : ' hidden') + '><b class="warn">' + esc(IA.err) + '</b></p>';
@@ -2362,7 +2365,7 @@
   function iaRefresh() { var t = document.getElementById('iatbl'); if (t) t.innerHTML = iaTableHtml(); else render(); }
   function viewItemAdmin() {
     iaLoadImages();
-    var h = '', malls = DATA.itemInfo.malls, n = itemOrder().filter(function (c) { return c !== C.NONE; }), priced = n.filter(function (c) { return iaCur(c); }).length, costed = n.filter(function (c) { return iaCost(c); }).length, imgd = n.filter(function (c) { return IA.imgs[c]; }).length;
+    var h = '', malls = DATA.itemInfo.malls, n = itemOrder().filter(function (c) { return c !== C.NONE; }), priced = n.filter(function (c) { return iaCur(c); }).length, costed = n.filter(function (c) { return iaCostShow(c); }).length, imgd = n.filter(function (c) { return IA.imgs[c]; }).length;
     h += '<section class="card" aria-label="상품 관리"><div class="card-h"><h2>상품 관리</h2><span class="hint">품목 ' + n.length + '개 중 가격 등록 ' + priced + '개, 원가 입력 ' + costed + '개, 이미지 ' + (IA.imgState === 'loading' ? '불러오는 중' : imgd + '개') + '</span></div>';
     h += '<div class="aipick"><label for="iaq">검색</label><div class="aibox"><input id="iaq" type="search" data-act="iaq" value="' + esc(IA.q) + '" placeholder="품목코드나 품목명 (예: 캐롤, SOMD-0018)" autocomplete="off"></div>';
     h += '<button type="button" class="chip" data-act="iatpl">엑셀 양식 받기</button><label class="chip filebtn">엑셀로 한 번에 올리기<input type="file" accept=".xlsx,.xls" data-act="iaxls" hidden></label></div>';
@@ -2405,10 +2408,25 @@
     if (cost !== null && cost > 0) cost = costIn(cost); // 입력은 VAT 제외, 저장은 VAT 포함
     if (wrong) return bad('가격과 원가는 0 이상의 숫자로 적어 주세요.');
     var mg = C.priceMerge(iaHist(f.code), entry), rows = mg.changed ? [iaInfoRow(f.code, mg.hist)] : [], oc = iaCost(f.code);
+    // 세트 구성 품목코드: 있는 품목코드인지, 자기 자신이 아닌지 확인
+    var partsNew = f.parts === undefined ? null : String(f.parts || '').trim().replace(/\s*\+\s*/g, ' + ');
+    if (partsNew !== null && partsNew !== C.partsOf(f.code)) {
+      var known = {}; itemOrder().forEach(function (c) { known[c] = 1; });
+      var badP = C.parseParts(partsNew).filter(function (x) { return !known[x.c] || x.c === f.code; }).map(function (x) { return x.c; });
+      if (badP.length) return bad('구성 품목코드를 확인해 주세요: ' + badP.join(', ') + ' (없는 코드이거나 자기 자신)');
+      var pm = {}; (RAW.itemParts || []).forEach(function (e) { if (e && e.c) pm[e.c] = e; }); pm[f.code] = { c: f.code, parts: partsNew, updated: new Date().toISOString() };
+      rows.push({ channel: 'itemParts', date: 'map', data: Object.keys(pm).sort().map(function (k) { return pm[k]; }), _parts: true });
+    }
     var costRows = cost !== null && Math.round(cost) !== Math.round(oc || 0) ? [iaCostRow(f.code, cost, f.from)] : [];
     if (!rows.length && !costRows.length) { IA.edit = ''; IA.form = null; IA.err = ''; IA.msg = '바뀐 값이 없습니다.'; render(); return; }
     IA.saving = true; IA.err = ''; iaRefresh();
-    (rows.length ? root.TTData.saveRows(rows) : Promise.resolve()).then(function () { iaApplyRows(rows); return iaSaveCost(costRows); })
+    var pRow = rows.filter(function (r) { return r._parts; })[0]; rows = rows.filter(function (r) { return !r._parts; });
+    var all = rows.concat(pRow ? [{ channel: pRow.channel, date: pRow.date, data: pRow.data }] : []);
+    (all.length ? root.TTData.saveRows(all) : Promise.resolve()).then(function () {
+      iaApplyRows(rows);
+      if (pRow) { RAW.itemParts = pRow.data; DATA = C.normalize(RAW); PR.cache = {}; PCACHE = { key: '', M: null }; ICACHE = { key: '', X: null }; IORDER = { key: '', list: null }; }
+      return iaSaveCost(costRows);
+    })
       .then(function () { IA.edit = ''; IA.form = null; IA.msg = f.code + ' 저장했습니다.'; })
       .catch(function (e) { IA.err = '저장하지 못했습니다. ' + (e && e.message); })
       .then(function () { IA.saving = false; render(); });

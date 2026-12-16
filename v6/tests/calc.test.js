@@ -344,6 +344,14 @@ eq('기간 버튼 180일, 365일', [C.preset('180', '2026-11-26'), C.preset('365
   eq('카카오, 기타몰 분리 (VAT 제외)', [P.ch.kakao.rev, P.ch.kakao.cost, P.ch.other.rev, P.ch.other.cost, P.tot.rev].map(Math.round), [2000, 1000, 1000, 1000, 3000]);
   eq('카카오 수수료 20% (주문 파일 없는 시트 줄)', Math.round(P.ch.kakao.fee), 440);
 }
+// 세트 구성: 상품 관리에서 고친 구성(itemParts)이 기본보다 우선, 빈 값이면 기본 지움
+{
+  const D = C.normalize({ skuCost: [{ ver: 'v1', rows: [{ c: 'A', cost: 100, from: '' }, { c: 'B', cost: 50, from: '' }] }], itemParts: [{ c: 'X', parts: 'A + B * 2' }, { c: 'SOCD-0319', parts: '' }] });
+  eq('사용자 세트 구성으로 원가 합', C.itemCostAt(D, 'X', '2026-01-01'), 200);
+  eq('빈 값이면 기본 구성 지움', C.partsOf('SOCD-0319'), '');
+  C.normalize({});
+  eq('다른 데이터로 다시 읽으면 기본 구성', C.partsOf('SOCD-0319'), 'SOCD-0318 + SOMD-0001');
+}
 eq('기간 ◀ ▶', [
   C.shiftRange('2026-11-20', '2026-11-26', -1, '2023-07-06', '2026-11-26'),
   C.shiftRange('2026-11-13', '2026-11-19', 1, '2023-07-06', '2026-11-26'),
