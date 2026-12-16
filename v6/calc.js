@@ -75,8 +75,10 @@
     (raw.coupStock || []).forEach(function (e) {
       var d = normDate(e && e.d); if (!d) return;
       var div = e.div || e.type || '';
-      if (div !== '발주') return;
-      out.coupang.push({ d: d, amount: num(e.a || e.amount), qty: num(e.qty), sku: String(e.sku || e.skuName || ''), skuNo: String(e.skuNo || ''), center: String(e.wh || e.center || '') });
+      // 반출(쿠팡 → 우리 회송)은 실제 정산에서 차감된다 (2026-12-16 예영 확인): 금액, 수량을 음수로
+      var back = div === '반출';
+      if (div !== '발주' && !back) return;
+      out.coupang.push({ d: d, back: back, amount: (back ? -1 : 1) * Math.abs(num(e.a || e.amount)), qty: (back ? -1 : 1) * Math.abs(num(e.qty)), sku: String(e.sku || e.skuName || ''), skuNo: String(e.skuNo || ''), center: String(e.wh || e.center || '') });
     });
 
     // 유입 (네이버 visit 파일): 경로별, 상품별. 검색어와 고객은 2026-07 네이버 개편으로 수집 중단된 보관 데이터
@@ -993,16 +995,21 @@
   }
   function profit(data, from, to) {
     var X = items(data, from, to), S = summary(data, from, to), O = OPT;
-    function zc() { return { rev: 0, cost: 0, excl: 0, revAll: 0, ad: 0 }; }
-    var ch = { naver: zc(), coupang: zc(), other: zc() }, rows = [], exclCodes = {};
+    function zc() { return { rev: 0, cost: 0, excl: 0, revAll: 0, revRaw: 0, ad: 0 }; }
+    // VAT 제외 기준 (2026-12-16 예영 결정): 네이버, 기타몰 매출과 원가는 VAT 포함이라 ÷ 1.1. 쿠팡 입고 금액(공급가액)은 원래 VAT 제외
+    // 광고비는 매체 보고서 금액 그대로 (VAT 제외로 봄). 수수료는 정산서, 주문 파일 금액 그대로
+    var VR = { naver: 1 / 1.1, coupang: 1, other: 1 / 1.1 }, VC = 1 / 1.1;
+    var ch = { naver: zc(), coupang: zc(), other: zc() }, rows = [], exclCodes = {}, unknown = 0;
     Object.keys(X.rows).forEach(function (code) {
       var r = X.rows[code], it = { code: code, rev: 0, cost: 0, excl: 0, revAll: 0, ch: {} };
       ['naver', 'coupang', 'other'].forEach(function (c) {
         var x = r.ch[c]; if (!x.n && !x.rev) return;
-        var inRev = code === NONE || !(x.qty > 0) ? 0 : x.rev * (x.qty - x.noCost) / x.qty;
-        var ex = x.rev - inRev;
-        ch[c].rev += inRev; ch[c].cost += x.cost; ch[c].excl += ex; ch[c].revAll += x.rev;
-        it.rev += inRev; it.cost += x.cost; it.excl += ex; it.revAll += x.rev; if (x.rev || x.qty) it.ch[c] = 1;
+        var rv = x.rev * VR[c], cs = x.cost * VC;
+        var inRev = code === NONE || !(x.qty > 0) ? 0 : rv * (x.qty - x.noCost) / x.qty;
+        var ex = rv - inRev;
+        if (code === NONE) unknown += rv;
+        ch[c].rev += inRev; ch[c].cost += cs; ch[c].excl += ex; ch[c].revAll += rv; ch[c].revRaw += x.rev;
+        it.rev += inRev; it.cost += cs; it.excl += ex; it.revAll += rv; if (x.rev || x.qty) it.ch[c] = 1;
         if (ex > 0.5 && code !== NONE) exclCodes[code] = 1;
       });
       if (code !== NONE && (it.revAll || it.cost)) rows.push(it);
@@ -1031,14 +1038,14 @@
     var fee = {
       naver: (fa.prod + netOut * O.pfNaverFee / 100) * share('naver'),
       coupang: 0,
-      other: (kk.fee + Math.max(0, ch.other.revAll - kk.rev) * O.pfOtherFee / 100) * share('other')
+      other: (kk.fee + Math.max(0, ch.other.revRaw - kk.rev) * O.pfOtherFee / 100) * share('other')
     };
     var orders = { naver: S.naverOrders, coupang: 0, other: kkOrd + otherOrd };
     // 순 배송비용 = 택배비(가정 × 주문 건수) - 고객 결제 배송비 + 배송비 수수료. 무료배송 주문은 택배비 전액이 우리 부담으로 잡힌다
     // 택배비 가정이 0이면 계산하지 않는다 (고객 배송비만 남아 이익이 부풀려지므로)
-    var shipNaver = O.pfShip > 0 ? (orders.naver * O.pfShip - shipRev + fa.ship + shipRevOut * O.pfNaverFee / 100) * share('naver') : 0;
+    var shipNaver = O.pfShip > 0 ? (orders.naver * O.pfShip - shipRev * VR.naver + fa.ship + shipRevOut * O.pfNaverFee / 100) * share('naver') : 0;
     var ship = { naver: shipNaver, coupang: 0, other: orders.other * O.pfShip * share('other') };
-    asm.shipRev = shipRev;
+    asm.shipRev = shipRev * VR.naver;
     var tot = zc(); tot.fee = 0; tot.ship = 0;
     ['naver', 'coupang', 'other'].forEach(function (c) {
       var o = ch[c]; o.gp = o.rev - o.cost; o.op = o.gp - o.ad; o.fee = fee[c]; o.ship = ship[c]; o.op2 = o.op - o.fee - o.ship; o.orders = orders[c];
@@ -1049,11 +1056,11 @@
     tot.opRate = tot.rev > 0 ? tot.op / tot.rev : null; tot.opRate2 = tot.rev > 0 ? tot.op2 / tot.rev : null;
     tot.gpRate = tot.rev > 0 ? tot.gp / tot.rev : null; tot.adRate = tot.rev > 0 ? tot.ad / tot.rev : null;
     rows.sort(function (a, b) { return b.op - a.op || b.revAll - a.revAll; });
-    return { ch: ch, tot: tot, rows: rows, linkedAd: linked, commonAd: tot.ad - linked, exclCodes: Object.keys(exclCodes), unknown: X.rows[NONE] ? (X.rows[NONE].ch.naver.rev + X.rows[NONE].ch.coupang.rev + X.rows[NONE].ch.other.rev) : 0, asm: asm };
+    return { ch: ch, tot: tot, rows: rows, linkedAd: linked, commonAd: tot.ad - linked, exclCodes: Object.keys(exclCodes), unknown: unknown, asm: asm, vat: 'excl' };
   }
   function profitUnit(from, to) { var n = dayDiff(from, to) + 1; return n <= 14 ? 'day' : n <= 120 ? 'week' : 'month'; }
   function profitTrend(data, from, to, unit) {
-    return trendBuckets(from, to, unit).map(function (b) { var P = profit(data, b.from, b.to); return { from: b.from, to: b.to, key: b.key, op: P.tot.op, op2: P.tot.op2, rev: P.tot.rev, ad: P.tot.ad, rate: P.tot.opRate }; });
+    return trendBuckets(from, to, unit).map(function (b) { var P = profit(data, b.from, b.to), on = P.asm.on; return { from: b.from, to: b.to, key: b.key, op: P.tot.op, op2: P.tot.op2, rev: P.tot.rev, ad: P.tot.ad, rate: P.tot.opRate, ch: { naver: on ? P.ch.naver.op2 : P.ch.naver.op, coupang: on ? P.ch.coupang.op2 : P.ch.coupang.op, other: on ? P.ch.other.op2 : P.ch.other.op } }; });
   }
 
   /* ───────── 프로모션 (기획전, 할인, 쿠폰, 사은품 등) ─────────
