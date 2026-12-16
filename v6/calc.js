@@ -1046,33 +1046,43 @@
     data.naver.forEach(function (e) { if (!inRange(e.d, from, to)) return; var inA = hasA && inRange(e.d, aFrom, aTo); netAll += e.net; shipRev += e.ship; if (!inA) { netOut += e.net; shipRevOut += e.ship; } });
     var actualShare = netAll > 0 ? (netAll - netOut) / netAll : 0;
     var asm = { on: O.pfNaverFee > 0 || O.pfOtherFee > 0 || O.pfShip > 0 || hasA || kk.fee > 0, naverFee: O.pfNaverFee, otherFee: O.pfOtherFee, ship: O.pfShip, actual: hasA ? { from: aFrom, to: aTo, share: actualShare, span: NF } : null, shipOn: O.pfShip > 0 };
+    // 영업비용 = 광고비 + 플랫폼 수수료 + 물류비 - 고객 결제 배송비 (2026-12-16 예영: 정산서 기준으로 영업이익 산정, 영업비용으로 묶기)
+    // 플랫폼 수수료: 네이버 정산서 실제(없는 구간은 가정 %), 카카오 20%, 기타몰 가정 %, 쿠팡 없음
+    var feeA = { naver: fa.prod * share('naver') }, feeG = { naver: netOut * O.pfNaverFee / 100 * share('naver'), coupang: 0, kakao: 0, other: Math.max(0, ch.other.revRaw) * O.pfOtherFee / 100 * share('other') };
     var fee = {
-      naver: (fa.prod + netOut * O.pfNaverFee / 100) * share('naver'),
+      naver: feeA.naver + feeG.naver,
       coupang: 0,
       kakao: (kk.fee + Math.max(0, ch.kakao.revRaw - kk.rev) * KAKAO_FEE) * share('kakao'), // 주문 파일 없는 옛 시트 줄도 20%
-      other: Math.max(0, ch.other.revRaw) * O.pfOtherFee / 100 * share('other')
+      other: feeG.other
     };
     var orders = { naver: S.naverOrders, coupang: 0, kakao: kkOrd, other: otherOrd };
-    // 순 배송비용 = 택배비(가정 × 주문 건수) - 고객 결제 배송비 + 배송비 수수료. 무료배송 주문은 택배비 전액이 우리 부담으로 잡힌다
-    // 택배비 가정이 0이면 계산하지 않는다 (고객 배송비만 남아 이익이 부풀려지므로)
-    var shipNaver = O.pfShip > 0 ? (orders.naver * O.pfShip - shipRev * VR.naver + fa.ship + shipRevOut * O.pfNaverFee / 100) * share('naver') : 0;
-    var ship = { naver: shipNaver, coupang: 0, kakao: orders.kakao * O.pfShip * share('kakao'), other: orders.other * O.pfShip * share('other') };
+    // 물류비 = 주문 1건당 택배비(가정) × 주문 건수. 고객 결제 배송비(네이버)는 물류비를 줄이는 수입, 그 배송비에 붙은 수수료는 수수료에 넣는다
+    // 무료배송 주문은 고객 배송비가 0이라 택배비 전액이 회사 부담. 택배비 가정이 0이면 고객 배송비, 배송비 수수료도 넣지 않는다 (이익 부풀림 방지)
+    var shipOn = O.pfShip > 0;
+    var logi = { naver: orders.naver * O.pfShip * share('naver'), coupang: 0, kakao: orders.kakao * O.pfShip * share('kakao'), other: orders.other * O.pfShip * share('other') };
+    var shipIn = { naver: shipOn ? shipRev * VR.naver * share('naver') : 0, coupang: 0, kakao: 0, other: 0 };
+    if (shipOn) { var sfA = fa.ship * share('naver'), sfG = shipRevOut * O.pfNaverFee / 100 * share('naver'); fee.naver += sfA + sfG; feeA.naver += sfA; feeG.naver += sfG; }
     asm.shipRev = shipRev * VR.naver;
-    var tot = zc(); tot.fee = 0; tot.ship = 0;
+    var tot = zc(); tot.fee = 0; tot.logi = 0; tot.shipIn = 0; tot.feeAssumed = 0;
     PF_KEYS.forEach(function (c) {
-      var o = ch[c]; o.gp = o.rev - o.cost; o.op = o.gp - o.ad; o.fee = fee[c]; o.ship = ship[c]; o.op2 = o.op - o.fee - o.ship; o.orders = orders[c];
-      tot.rev += o.rev; tot.cost += o.cost; tot.excl += o.excl; tot.revAll += o.revAll; tot.ad += o.ad; tot.fee += o.fee; tot.ship += o.ship;
+      var o = ch[c]; o.gp = o.rev - o.cost; o.fee = fee[c]; o.logi = logi[c]; o.shipIn = shipIn[c]; o.orders = orders[c];
+      o.opex = o.ad + o.fee + o.logi - o.shipIn; o.op = o.gp - o.opex; o.op2 = o.op; o.ship = o.logi - o.shipIn;
+      tot.rev += o.rev; tot.cost += o.cost; tot.excl += o.excl; tot.revAll += o.revAll; tot.ad += o.ad; tot.fee += o.fee; tot.logi += o.logi; tot.shipIn += o.shipIn; tot.feeAssumed += feeG[c] || 0;
     });
-    tot.gp = tot.rev - tot.cost; tot.op = tot.gp - tot.ad; tot.op2 = tot.op - tot.fee - tot.ship;
-    tot.roi = tot.ad > 0 ? tot.op / tot.ad : null; tot.roi2 = tot.ad > 0 ? tot.op2 / tot.ad : null;
-    tot.opRate = tot.rev > 0 ? tot.op / tot.rev : null; tot.opRate2 = tot.rev > 0 ? tot.op2 / tot.rev : null;
+    tot.ship = tot.logi - tot.shipIn;
+    tot.gp = tot.rev - tot.cost; tot.opex = tot.ad + tot.fee + tot.logi - tot.shipIn; tot.op = tot.gp - tot.opex; tot.op2 = tot.op;
+    tot.roi = tot.ad > 0 ? tot.op / tot.ad : null; tot.roi2 = tot.roi;
+    tot.opRate = tot.rev > 0 ? tot.op / tot.rev : null; tot.opRate2 = tot.opRate;
     tot.gpRate = tot.rev > 0 ? tot.gp / tot.rev : null; tot.adRate = tot.rev > 0 ? tot.ad / tot.rev : null;
+    tot.breakEvenAd = tot.gp - (tot.fee + tot.logi - tot.shipIn); // 이 금액을 넘게 광고비를 쓰면 영업손실
+    asm.feeAssumedShare = tot.fee > 0 ? tot.feeAssumed / tot.fee : 0;
+    asm.naverFeeMissing = netOut > 0 && !(O.pfNaverFee > 0); // 정산서 없는 구간인데 가정 수수료율도 0
     rows.sort(function (a, b) { return b.op - a.op || b.revAll - a.revAll; });
-    return { ch: ch, tot: tot, rows: rows, linkedAd: linked, commonAd: tot.ad - linked, exclCodes: Object.keys(exclCodes), unknown: unknown, asm: asm, vat: 'excl' };
+    return { ch: ch, tot: tot, rows: rows, linkedAd: linked, commonAd: tot.ad - linked, commonCost: tot.ad - linked + tot.fee + tot.logi - tot.shipIn, exclCodes: Object.keys(exclCodes), unknown: unknown, asm: asm, vat: 'excl' };
   }
   function profitUnit(from, to) { var n = dayDiff(from, to) + 1; return n <= 14 ? 'day' : n <= 120 ? 'week' : 'month'; }
   function profitTrend(data, from, to, unit) {
-    return trendBuckets(from, to, unit).map(function (b) { var P = profit(data, b.from, b.to), on = P.asm.on; return { from: b.from, to: b.to, key: b.key, op: P.tot.op, op2: P.tot.op2, rev: P.tot.rev, ad: P.tot.ad, rate: P.tot.opRate, ch: PF_KEYS.reduce(function (m, k) { m[k] = on ? P.ch[k].op2 : P.ch[k].op; return m; }, {}) }; });
+    return trendBuckets(from, to, unit).map(function (b) { var P = profit(data, b.from, b.to), on = false; return { from: b.from, to: b.to, key: b.key, op: P.tot.op, op2: P.tot.op2, rev: P.tot.rev, ad: P.tot.ad, rate: P.tot.opRate, ch: PF_KEYS.reduce(function (m, k) { m[k] = on ? P.ch[k].op2 : P.ch[k].op; return m; }, {}) }; });
   }
 
   /* ───────── 프로모션 (기획전, 할인, 쿠폰, 사은품 등) ─────────
