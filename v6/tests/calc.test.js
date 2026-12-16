@@ -322,11 +322,11 @@ eq('기간 버튼 180일, 365일', [C.preset('180', '2026-11-26'), C.preset('365
   });
   C.setOpts({});
   let P = C.profit(D, '2026-02-01', '2026-02-28');
-  eq('영업이익 = 매출 - 원가 - 광고비 (VAT 제외: 네이버 매출, 원가 ÷ 1.1)', [P.tot.rev, P.tot.cost, P.tot.gp, P.tot.ad, P.tot.op].map(Math.round), [4545, 909, 3636, 500, 3136]);
+  eq('영업이익 = 매출 - 원가 - 광고비 - 수수료 (VAT 제외: 네이버 매출, 원가 ÷ 1.1)', [P.tot.rev, P.tot.cost, P.tot.gp, P.tot.ad, P.tot.fee, P.tot.op].map(Math.round), [4545, 909, 3636, 500, 150, 2986]);
   eq('정산서 구간이면 실제 수수료, 택배비 가정 0이면 배송비용 없음', [Math.round(P.ch.naver.fee), P.ch.naver.ship, P.asm.actual.share], [150, 0, 1]);
   C.setOpts({ pfShip: 3500, pfNaverFee: 5 });
   P = C.profit(D, '2026-02-01', '2026-02-28');
-  eq('순 배송비용 = 택배비 × 건수 - 고객 배송비 + 배송비 수수료', [Math.round(P.ch.naver.ship), Math.round(P.tot.op2)], [855, 2132]);
+  eq('물류비 - 고객 배송비, 배송비 수수료는 수수료로', [Math.round(P.ch.naver.logi), Math.round(P.ch.naver.shipIn), Math.round(P.ch.naver.fee), Math.round(P.tot.op)], [3500, 2727, 232, 2132]);
   eq('정산서 밖 기간은 가정 수수료율', Math.round(C.profit(C.normalize({ naver: [{ d: '2026-02-01', r: 5000, o: 1, src: 'newSales' }], naverProd: [{ d: '2026-02-01', prodId: 'P2', name: '단품', qty: 1, rev: 5000 }], naverOrder: [{ d: '2026-02-01', prodId: 'P2', name: '단품', opt: '', qty: 1, st: '구매확정' }], skuMap: [{ k: 'P2|(없음)', codes: [{ c: 'Z', q: 1 }], names: ['제트'] }], skuCost: [{ ver: 'v1', rows: [{ c: 'Z', cost: 1000, from: '' }] }] }), '2026-02-01', '2026-02-28').ch.naver.fee), 250);
   C.setOpts({});
 }
