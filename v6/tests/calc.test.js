@@ -309,6 +309,27 @@ eq('기간 버튼 180일, 365일', [C.preset('180', '2026-11-26'), C.preset('365
   eq('당해누계, 전년도 실적', [P2.ytd.cur.total, P2.lyYtdTotal, P2.lyAllTotal, P2.lyTo], [1000, 1400, 12000 - 1, '2025-11-03']);
   eq('이번 달 실적', [P.prev.total, P.mtd.cur.total, Math.round(P.mtd.pct * 1000) / 1000, P.yday.cur.total, P.today.cur.total, P.yday.goal, P.elapsed, P.days], [3100, 1000, 0.323, 200, 300, 100, 3, 30]);
 }
+// 수익분석: 매출 - 원가 - 광고비, 네이버 정산 실제 수수료, 순 배송비용
+{
+  const D = C.normalize({
+    naver: [{ d: '2026-02-01', r: 5000, o: 1, ship: 3000, src: 'newSales' }],
+    naverProd: [{ d: '2026-02-01', prodId: 'P2', name: '단품', qty: 1, rev: 5000 }],
+    naverOrder: [{ d: '2026-02-01', prodId: 'P2', name: '단품', opt: '', qty: 1, st: '구매확정' }],
+    skuMap: [{ k: 'P2|(없음)', codes: [{ c: 'Z', q: 1 }], names: ['제트'] }],
+    skuCost: [{ ver: 'v1', rows: [{ c: 'Z', cost: 1000, from: '' }] }],
+    naverAd: [{ d: '2026-02-01', cost: 500 }],
+    naverFee: [{ d: '2026-02-01', sd: '2026-03-01', po: '1', k: 'prod', t: 'pay', fee: 100 }, { d: '2026-02-01', sd: '2026-03-01', po: '1', k: 'prod', t: 'inflow', fee: 50 }, { d: '2026-02-01', sd: '2026-03-01', po: '2', k: 'ship', t: 'pay', fee: 82 }]
+  });
+  C.setOpts({});
+  let P = C.profit(D, '2026-02-01', '2026-02-28');
+  eq('영업이익 = 매출 - 원가 - 광고비', [P.tot.rev, P.tot.cost, P.tot.gp, P.tot.ad, P.tot.op], [5000, 1000, 4000, 500, 3500]);
+  eq('정산서 구간이면 실제 수수료, 택배비 가정 0이면 배송비용 없음', [Math.round(P.ch.naver.fee), P.ch.naver.ship, P.asm.actual.share], [150, 0, 1]);
+  C.setOpts({ pfShip: 3500, pfNaverFee: 5 });
+  P = C.profit(D, '2026-02-01', '2026-02-28');
+  eq('순 배송비용 = 택배비 × 건수 - 고객 배송비 + 배송비 수수료', [Math.round(P.ch.naver.ship), Math.round(P.tot.op2)], [582, 2768]);
+  eq('정산서 밖 기간은 가정 수수료율', Math.round(C.profit(C.normalize({ naver: [{ d: '2026-02-01', r: 5000, o: 1, src: 'newSales' }], naverProd: [{ d: '2026-02-01', prodId: 'P2', name: '단품', qty: 1, rev: 5000 }], naverOrder: [{ d: '2026-02-01', prodId: 'P2', name: '단품', opt: '', qty: 1, st: '구매확정' }], skuMap: [{ k: 'P2|(없음)', codes: [{ c: 'Z', q: 1 }], names: ['제트'] }], skuCost: [{ ver: 'v1', rows: [{ c: 'Z', cost: 1000, from: '' }] }] }), '2026-02-01', '2026-02-28').ch.naver.fee), 250);
+  C.setOpts({});
+}
 eq('기간 ◀ ▶', [
   C.shiftRange('2026-11-20', '2026-11-26', -1, '2023-07-06', '2026-11-26'),
   C.shiftRange('2026-11-13', '2026-11-19', 1, '2023-07-06', '2026-11-26'),
