@@ -1053,7 +1053,7 @@
   }
   function profitUnit(from, to) { var n = dayDiff(from, to) + 1; return n <= 14 ? 'day' : n <= 120 ? 'week' : 'month'; }
   function profitTrend(data, from, to, unit) {
-    return trendBuckets(from, to, unit).map(function (b) { var P = profit(data, b.from, b.to); return { from: b.from, to: b.to, key: b.key, op: P.tot.op, op2: P.tot.op2, rev: P.tot.rev, ad: P.tot.ad, rate: P.tot.opRate }; });
+    return trendBuckets(from, to, unit).map(function (b) { var P = profit(data, b.from, b.to), on = P.asm.on; return { from: b.from, to: b.to, key: b.key, op: P.tot.op, op2: P.tot.op2, rev: P.tot.rev, ad: P.tot.ad, rate: P.tot.opRate, ch: { naver: on ? P.ch.naver.op2 : P.ch.naver.op, coupang: on ? P.ch.coupang.op2 : P.ch.coupang.op, other: on ? P.ch.other.op2 : P.ch.other.op } }; });
   }
 
   /* ───────── 프로모션 (기획전, 할인, 쿠폰, 사은품 등) ─────────

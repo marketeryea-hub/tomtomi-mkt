@@ -2079,27 +2079,71 @@
   function pfMoney(v) { return v === null || v === undefined ? '-' : '<span class="' + (v < 0 ? 'down' : '') + '">' + n0(v) + '</span>'; }
   function pfPct(v) { return v === null || v === undefined ? '-' : (v * 100).toFixed(1) + '%'; }
   function pfRoi(v) { return v === null || v === undefined ? '-' : Math.round(v * 100).toLocaleString('ko-KR') + '%'; }
+  // 플랫폼별 영업이익 기여: 도넛(흑자 채널의 영업이익 비중) + 채널별 매출 구조 막대(원가, 광고비, 수수료/배송비용, 영업이익)
+  var PF_CH = [['naver', '네이버', '#03C75A'], ['coupang', '쿠팡로켓', '#E8743B'], ['other', '기타몰', '#8B5CF6']];
+  function pfContribHtml(P) {
+    var A = P.asm, useAdj = A.on, val = function (o) { return useAdj ? o.op2 : o.op; };
+    var list = PF_CH.map(function (c) { var o = P.ch[c[0]]; return { k: c[0], name: c[1], color: c[2], o: o, v: val(o), extra: useAdj ? o.fee + o.ship : 0 }; });
+    var pos = list.filter(function (x) { return x.v > 0; }), posSum = pos.reduce(function (a, x) { return a + x.v; }, 0), tot = list.reduce(function (a, x) { return a + x.v; }, 0);
+    var best = list.slice().sort(function (a, b) { return b.v - a.v; })[0];
+    var R = 54, CIR = 2 * Math.PI * R, off = 0;
+    var h = '<section class="card" aria-label="플랫폼별 영업이익 기여"><div class="card-h"><h2>플랫폼별 영업이익 기여</h2><span class="hint">' + (useAdj ? '수수료, 배송비용 반영 후 영업이익 기준' : '영업이익 기준') + '</span></div>';
+    if (best && best.v > 0) h += '<p class="note">기여 1위 <b>' + best.name + '</b>: 영업이익 ' + n0(best.v) + '원, 흑자 합계의 ' + Math.round(best.v / posSum * 100) + '%</p>';
+    h += '<div class="pfc">';
+    // 도넛
+    h += '<svg class="donut" viewBox="0 0 140 140" role="img" aria-label="플랫폼별 영업이익 비중 도넛"><circle cx="70" cy="70" r="' + R + '" fill="none" stroke="#EEF0F5" stroke-width="18"/>';
+    if (posSum > 0) pos.forEach(function (x) {
+      var len = x.v / posSum * CIR;
+      h += '<circle cx="70" cy="70" r="' + R + '" fill="none" stroke="' + x.color + '" stroke-width="18" stroke-dasharray="' + len.toFixed(2) + ' ' + (CIR - len).toFixed(2) + '" stroke-dashoffset="' + (-off).toFixed(2) + '" transform="rotate(-90 70 70)"><title>' + esc(x.name) + ' ' + n0(x.v) + '원 (' + Math.round(x.v / posSum * 100) + '%)</title></circle>';
+      off += len;
+    });
+    h += '<text x="70" y="66" text-anchor="middle" class="donut-l">영업이익 합계</text><text x="70" y="86" text-anchor="middle" class="donut-v"' + (tot < 0 ? ' style="fill:var(--down)"' : '') + '>' + shortWon(tot) + '</text></svg>';
+    // 채널별 매출 구조
+    h += '<div class="pfbars">';
+    list.forEach(function (x) {
+      var o = x.o, rev = o.rev, used = o.cost + o.ad + x.extra, base = Math.max(rev, used) || 1;
+      function seg(v, cls, label) { return v > 0 ? '<span class="pseg ' + cls + '" style="width:' + (v / base * 100).toFixed(2) + '%' + (cls === 'pop' ? ';background:' + x.color : '') + '" title="' + esc(label + ' ' + n0(v) + '원 (매출의 ' + pfPct(rev > 0 ? v / rev : null) + ')') + '"></span>' : ''; }
+      var roiCh = o.ad > 0 ? x.v / o.ad : null;
+      h += '<div class="pfrow"><div class="pfl"><b><span class="sw" style="background:' + x.color + '"></span>' + x.name + '</b><small>매출 ' + n0(rev) + '원</small></div>';
+      h += '<div class="pfbar' + (x.v < 0 ? ' loss' : '') + '">' + seg(o.cost, 'pcost', '원가') + seg(o.ad, 'pad', '광고비') + seg(x.extra, 'pfee', '수수료, 배송비용') + seg(x.v, 'pop', '영업이익') + '</div>';
+      h += '<div class="pfv num"><b class="' + (x.v < 0 ? 'down' : '') + '">' + n0(x.v) + '</b><small>이익률 ' + pfPct(rev > 0 ? x.v / rev : null) + (roiCh !== null ? ', 광고비 1원당 ' + roiCh.toFixed(2) + '원' : '') + '</small></div></div>';
+    });
+    h += '<div class="legendrow"><span class="legend"><span class="dotc" style="background:#C9CDD6"></span>원가</span><span class="legend"><span class="dotc" style="background:#6B7280"></span>광고비</span>' + (useAdj ? '<span class="legend"><span class="dotc" style="background:#E5B84B"></span>수수료, 배송비용</span>' : '') + '<span class="legend">채널 색 = 영업이익</span></div>';
+    h += '</div></div>';
+    var neg = list.filter(function (x) { return x.v < 0; });
+    h += '<p class="note">도넛 = 흑자 채널의 영업이익 비중' + (neg.length ? ' (영업손실 채널 ' + neg.map(function (x) { return x.name + ' ' + n0(x.v) + '원'; }).join(', ') + '은 도넛에서 제외, 합계에는 포함)' : '') + '. 막대 = 매출 100% 기준 비용 구조, 막대 끝 채널 색 부분이 영업이익. 영업손실이면 비용 합계 기준 막대, 빨간 테두리</p></section>';
+    return h;
+  }
+  // 영업이익 추이: 채널별로 쌓은 막대 (흑자는 0 위로, 적자는 0 아래로), 검은 가로선 = 그 기간 합계
   function pfChart(T, asm) {
-    var W = 760, H = 230, L = 56, R = 16, Tp = 14, B = 30, pw = W - L - R, ph = H - Tp - B, n = T.length;
+    var W = 760, H = 250, L = 56, R = 16, Tp = 14, B = 30, pw = W - L - R, ph = H - Tp - B, n = T.length;
     if (!n) return '';
     var mx = 0, mn = 0;
-    T.forEach(function (o) { [o.op, asm ? o.op2 : o.op].forEach(function (v) { if (v > mx) mx = v; if (v < mn) mn = v; }); });
+    T.forEach(function (o) {
+      var up = 0, dn = 0; PF_CH.forEach(function (c) { var v = o.ch[c[0]]; if (v > 0) up += v; else dn += v; });
+      o._up = up; o._dn = dn; o._tot = asm ? o.op2 : o.op;
+      if (up > mx) mx = up; if (dn < mn) mn = dn;
+    });
     if (mx === mn) mx = mn + 1;
     function y(v) { return Tp + (mx - v) / (mx - mn) * ph; }
-    var step = pw / n, bw = Math.max(3, Math.min(34, step * 0.6)), s = '<svg class="chart" role="img" aria-label="영업이익 추이 막대 차트" viewBox="0 0 ' + W + ' ' + H + '">';
+    var step = pw / n, bw = Math.max(3, Math.min(34, step * 0.6)), s = '<svg class="chart" role="img" aria-label="채널별 영업이익 추이 막대 차트" viewBox="0 0 ' + W + ' ' + H + '">';
     [mx, (mx + mn) / 2, mn].forEach(function (v) { s += '<text x="' + (L - 6) + '" y="' + (y(v) + 4) + '" text-anchor="end">' + shortWon(v) + '</text>'; });
-    s += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y(0) + '" y2="' + y(0) + '" stroke="var(--text)" stroke-width="1"></line>';
     var every = Math.max(1, Math.ceil(n / 8));
     T.forEach(function (o, i) {
-      var cx = L + step * (i + 0.5), top = Math.min(y(o.op), y(0)), hgt = Math.abs(y(o.op) - y(0));
-      s += '<rect x="' + (cx - bw / 2).toFixed(1) + '" y="' + top.toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + Math.max(1, hgt).toFixed(1) + '" fill="' + (o.op < 0 ? 'var(--down)' : 'var(--accent)') + '" rx="2"></rect>';
-      if (asm) s += '<line x1="' + (cx - bw / 2 - 3).toFixed(1) + '" x2="' + (cx + bw / 2 + 3).toFixed(1) + '" y1="' + y(o.op2).toFixed(1) + '" y2="' + y(o.op2).toFixed(1) + '" stroke="var(--text)" stroke-width="2" stroke-dasharray="3 2"></line>';
+      var cx = L + step * (i + 0.5), up = 0, dn = 0;
+      PF_CH.forEach(function (c) {
+        var v = o.ch[c[0]]; if (!v) return;
+        var a = v > 0 ? up : dn, b2 = a + v; if (v > 0) up = b2; else dn = b2;
+        var top = Math.min(y(a), y(b2)), hgt = Math.abs(y(b2) - y(a));
+        s += '<rect x="' + (cx - bw / 2).toFixed(1) + '" y="' + top.toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + Math.max(1, hgt).toFixed(1) + '" fill="' + c[2] + '"' + (v < 0 ? ' fill-opacity=".45" stroke="var(--down)" stroke-width="1"' : '') + '></rect>';
+      });
+      s += '<line x1="' + (cx - bw / 2 - 4).toFixed(1) + '" x2="' + (cx + bw / 2 + 4).toFixed(1) + '" y1="' + y(o._tot).toFixed(1) + '" y2="' + y(o._tot).toFixed(1) + '" stroke="var(--text)" stroke-width="2"></line>';
       var lab = o.from === o.to ? mdot(o.from) : mdot(o.from) + '~' + mdot(o.to);
       if (i % every === 0) s += '<text x="' + cx.toFixed(1) + '" y="' + (H - 8) + '" text-anchor="middle">' + esc(o.key.length === 7 ? o.key.replace('-', '.') : mdot(o.from)) + '</text>';
-      var tip = [lab, '영업이익 ' + won(o.op) + '원', '이익률 ' + pfPct(o.rate), '매출(이익 계산 포함) ' + won(o.rev) + '원', '광고비 ' + won(o.ad) + '원'];
-      if (asm) tip.splice(2, 0, '수수료, 배송비용 반영 ' + won(o.op2) + '원');
+      var tip = [lab, '영업이익 합계 ' + won(o._tot) + '원'].concat(PF_CH.map(function (c) { return c[1] + ' ' + won(o.ch[c[0]]) + '원'; })).concat(['광고비 ' + won(o.ad) + '원']);
       s += '<rect class="hit" x="' + (L + step * i).toFixed(1) + '" y="' + Tp + '" width="' + step.toFixed(1) + '" height="' + ph + '" data-tip="' + esc(tip.join('|')) + '"></rect>';
     });
+    s += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y(0) + '" y2="' + y(0) + '" stroke="var(--text)" stroke-width="1" stroke-opacity=".5"></line>';
     return s + '</svg>';
   }
   function viewProfit() {
@@ -2129,6 +2173,7 @@
     h += cell('광고 ROI', pfRoi(t.roi), '영업이익 ÷ 광고비' + (has && q.roi !== null ? ', 이전 ' + pfRoi(q.roi) : ''));
     if (A.on) h += cell('수수료, 배송비용 반영 시', pfMoney(t.op2), '이익률 ' + pfPct(t.opRate2) + ', ROI ' + pfRoi(t.roi2));
     h += '</section>';
+    h += pfContribHtml(P);
     // 손익표
     var cols = [['naver', '네이버'], ['coupang', '쿠팡로켓'], ['other', '기타몰']];
     function line(label, get, cls, fmt) {
@@ -2156,8 +2201,8 @@
     h += '</tbody></table></div><p class="note pad">네이버 = 순매출 - 원가 - 스토어 광고비(SA + 메타 + 애드부스트). 쿠팡로켓 = 입고 금액(납품가) - 원가 - 쿠팡애즈 (직매입, 수수료/배송비 없음). 기타몰 = 매출 - 원가. 매출은 원가 확인 판매분 기준.' + (A.on ? ' 가정 비용은 이익 계산 포함 매출 비율만큼 차감.' : '') + '</p></section>';
     // 추이
     var unit = C.profitUnit(S.from, S.to), T = C.profitTrend(DATA, S.from, S.to, unit);
-    h += '<section class="card" aria-label="영업이익 추이"><div class="card-h"><h2>영업이익 추이</h2><span class="hint">' + UNIT_NAME[unit] + ' 단위, 막대에 마우스를 올리면 상세 표시</span></div>' + pfChart(T, A.on);
-    h += '<div class="legendrow"><span class="legend"><span class="dotc" style="background:var(--accent)"></span>영업이익</span><span class="legend"><span class="dotc" style="background:var(--down)"></span>적자</span>' + (A.on ? '<span class="legend">점선 = 수수료, 배송비용 반영 시</span>' : '') + '</div>';
+    h += '<section class="card" aria-label="영업이익 추이"><div class="card-h"><h2>채널별 영업이익 추이</h2><span class="hint">' + UNIT_NAME[unit] + ' 단위, 막대에 마우스를 올리면 상세 표시</span></div>' + pfChart(T, A.on);
+    h += '<div class="legendrow">' + PF_CH.map(function (c) { return '<span class="legend"><span class="dotc" style="background:' + c[2] + '"></span>' + c[1] + '</span>'; }).join('') + '<span class="legend">0 아래 = 영업손실, 검은 가로선 = 합계' + (A.on ? ' (수수료, 배송비용 반영 후)' : '') + '</span></div>';
     if (unit !== 'month') h += '<p class="note">쿠팡로켓은 입고(발주)일 기준 매출이라 ' + UNIT_NAME[unit] + '별 변동 큼. 판단은 기간 합계 기준.</p>';
     h += '</section>';
     // 품목별
