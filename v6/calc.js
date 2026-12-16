@@ -47,6 +47,7 @@
    */
   function normalize(raw) {
     raw = raw || {};
+    PARTS = partsMerge(raw);
     var out = { naver: [], naverProd: [], coupang: [], other: [], ads: { sa: [], meta: [], boost: [], coupang: [] }, orders: [], skuMap: [], visits: [], traffic: [], pvisit: [], query: [], cust: [], adDet: { sa: [], coupang: [], saDays: {}, coupDays: {}, creatives: {}, meta: [], metaDays: {}, metaF7: {} } };
 
     // 네이버 일매출: 옛 양식 행은 r이 총 판매금액, 새 양식(newSales)은 r이 순매출
@@ -668,6 +669,10 @@
   var COUP_MAP = {"19916952": "SOCD-0318", "19949679": "SOCD-0319", "52189718": "SOMD-0016", "54055219": "SOCD-0320", "54411706": "SOMD-0007", "54411911": "SOMD-0008", "54412650": "SOMD-0010", "54413097": "SOMD-0009", "54413701": "SOMD-0006", "54705393": "SOMD-0012", "54705754": "SOMD-0013", "54706311": "EDST-85010", "54707122": "SOMD-0015", "54707469": "EDST-85008", "54708214": "EDST-85009", "54709000": "SOMD-0011", "66403651": "SOMD-0018", "66540248": "SOMD-0019", "67321412": "SOMD-0020", "54707922": "SOMD-0014", "78901666": "SOCD-0321", "77099086": "SOMD-0026", "76298119": "SOMD-0021", "76296905": "SOMD-0022", "76293118": "SOMD-0023", "76297718": "SOMD-0024", "76300285": "SOMD-0025", "81591376": "CP:81591376", "81590433": "CP:81590433", "81829620": "CP:81829620"};
   // 원가가 따로 없을 때 구성품 원가를 더해 쓰는 묶음 품목
   var ITEM_PARTS = {"CP:81591376": "SOCD-0321 + SOCD-0320", "CP:81590433": "SOCD-0321 + SOCD-0318", "CP:81829620": "SOCD-0318 + SOCD-0320", "SOCD-0319": "SOCD-0318 + SOMD-0001", "KK:12340738": "SOMD-0016"}; // KK:12340738 카카오 선물하기 스티커북 5종 기획 세트 = 스티커북 5종 세트 (예영 기타마켓 상품매칭 표)
+  // 세트 구성: 기본(ITEM_PARTS) + 예영이 상품 관리에서 고친 것(itemParts 채널, 빈 값이면 기본 지움). normalize에서 다시 만든다
+  var PARTS = Object.assign({}, ITEM_PARTS);
+  function partsMerge(raw) { var m = Object.assign({}, ITEM_PARTS); (raw.itemParts || []).forEach(function (e) { if (!e || !e.c) return; var v = String(e.parts || '').trim(); if (v) m[String(e.c)] = v; else delete m[String(e.c)]; }); return m; }
+  function partsOf(code) { return PARTS[code] || ''; }
 
   function itemCode(c) { return String(c || '').trim(); }
   function parseParts(str) {
@@ -678,9 +683,9 @@
   // 품목 1개의 그 날짜 원가: 원가표 값 → 없으면 구성품 원가 합 → 그래도 없으면 null
   function itemCost(cx, code, d) {
     var c = costAt(cx, code, d); if (c !== null) return c;
-    if (!ITEM_PARTS[code]) return null;
+    if (!PARTS[code]) return null;
     var sum = 0, ok = true;
-    parseParts(ITEM_PARTS[code]).forEach(function (x) { var v = costAt(cx, x.c, d); if (v === null) ok = false; else sum += v * x.q; });
+    parseParts(PARTS[code]).forEach(function (x) { var v = costAt(cx, x.c, d); if (v === null) ok = false; else sum += v * x.q; });
     return ok ? sum : null;
   }
   function itemMaster(data) {
@@ -1619,7 +1624,7 @@
     skuAggregate: skuAggregate, skuUnmapped: skuUnmapped, skuParseOpt: skuParseOpt, orderCheck: orderCheck,
     costPick: costPick, costIndex: costIndex, costAt: costAt, costMerge: costMerge, products: products, productSeries: productSeries, items: items, itemOrder: itemOrder, adTree: adTree, adPathSeries: adPathSeries, adItemDaily: adItemDaily, adItemList: adItemList, adCreatives: adCreatives, saCreativeStats: saCreativeStats, saCreativeDaily: saCreativeDaily, coupAdCode: coupAdCode, AD_OTHER: AD_OTHER, trafficDaily: trafficDaily, trafficBucket: trafficBucket, trafficTotal: trafficTotal, trafficPaths: trafficPaths, trafficItems: trafficItems, profit: profit, PF_KEYS: PF_KEYS, courierSpan: courierSpan, feeSpan: feeSpan, profitUnit: profitUnit, profitTrend: profitTrend, trafficOrder: trafficOrder, pageCodes: pageCodes, queryTop: queryTop, custDemo: custDemo, itemSeries: itemSeries, itemMaster: itemMaster, NONE: NONE, COUP_MAP: COUP_MAP,
     supplyList: supplyList, otherSaleList: otherSaleList, supplyBoxes: supplyBoxes,
-    itemInfo: itemInfo, priceAt: priceAt, priceMerge: priceMerge, ITEM_PARTS: ITEM_PARTS, kakaoOrders: kakaoOrders, kakaoMapOf: kakaoMapOf, KAKAO_MAP: KAKAO_MAP, isNoErp: isNoErp,
+    itemInfo: itemInfo, priceAt: priceAt, priceMerge: priceMerge, ITEM_PARTS: ITEM_PARTS, partsOf: partsOf, parseParts: parseParts, itemCostAt: function (data, code, d) { return itemCost(costIndex(data.costVer), code, d); }, kakaoOrders: kakaoOrders, kakaoMapOf: kakaoMapOf, KAKAO_MAP: KAKAO_MAP, isNoErp: isNoErp,
     itemTrend: itemTrend, itemOther: itemOther, itemDays: itemDays, trendBuckets: trendBuckets,
     adPlanRef: adPlanRef, adPlanCalc: adPlanCalc,
     promoList: promoList, promoCalc: promoCalc, promoDaily: promoDaily, promoBase: promoBase, promoRange: promoRange,
