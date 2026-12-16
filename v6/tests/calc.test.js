@@ -330,6 +330,14 @@ eq('기간 버튼 180일, 365일', [C.preset('180', '2026-11-26'), C.preset('365
   eq('정산서 밖 기간은 가정 수수료율', Math.round(C.profit(C.normalize({ naver: [{ d: '2026-02-01', r: 5000, o: 1, src: 'newSales' }], naverProd: [{ d: '2026-02-01', prodId: 'P2', name: '단품', qty: 1, rev: 5000 }], naverOrder: [{ d: '2026-02-01', prodId: 'P2', name: '단품', opt: '', qty: 1, st: '구매확정' }], skuMap: [{ k: 'P2|(없음)', codes: [{ c: 'Z', q: 1 }], names: ['제트'] }], skuCost: [{ ver: 'v1', rows: [{ c: 'Z', cost: 1000, from: '' }] }] }), '2026-02-01', '2026-02-28').ch.naver.fee), 250);
   C.setOpts({});
 }
+// 수익분석: 기타몰에서 카카오 분리
+{
+  const D = C.normalize({ other: [{ d: '2026-02-01', a: 2200, qty: 1, m: '카카오톡 선물하기', code: 'Z' }, { d: '2026-02-01', a: 1100, qty: 1, m: '이베이', code: 'Z' }], skuCost: [{ ver: 'v1', rows: [{ c: 'Z', cost: 1100, from: '' }] }] });
+  C.setOpts({});
+  const P = C.profit(D, '2026-02-01', '2026-02-28');
+  eq('카카오, 기타몰 분리 (VAT 제외)', [P.ch.kakao.rev, P.ch.kakao.cost, P.ch.other.rev, P.ch.other.cost, P.tot.rev].map(Math.round), [2000, 1000, 1000, 1000, 3000]);
+  eq('카카오 수수료 20% (주문 파일 없는 시트 줄)', Math.round(P.ch.kakao.fee), 440);
+}
 eq('기간 ◀ ▶', [
   C.shiftRange('2026-11-20', '2026-11-26', -1, '2023-07-06', '2026-11-26'),
   C.shiftRange('2026-11-13', '2026-11-19', 1, '2023-07-06', '2026-11-26'),

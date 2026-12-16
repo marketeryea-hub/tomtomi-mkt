@@ -2080,7 +2080,8 @@
   function pfPct(v) { return v === null || v === undefined ? '-' : (v * 100).toFixed(1) + '%'; }
   function pfRoi(v) { return v === null || v === undefined ? '-' : Math.round(v * 100).toLocaleString('ko-KR') + '%'; }
   // 플랫폼별 영업이익 기여: 도넛(흑자 채널의 영업이익 비중) + 채널별 매출 구조 막대(원가, 광고비, 수수료/배송비용, 영업이익)
-  var PF_CH = [['naver', '네이버', '#03C75A'], ['coupang', '쿠팡로켓', '#E8743B'], ['other', '기타몰', '#8B5CF6']];
+  // 플랫폼 색 (예영 지정 2026-12-16): 네이버 연두, 쿠팡 파랑, 카카오 노랑, 기타 주황
+  var PF_CH = [['naver', '네이버', '#6CC04A'], ['coupang', '쿠팡로켓', '#2D6BE4'], ['kakao', '카카오', '#F5C518'], ['other', '기타몰', '#F2862E']];
   function pfContribHtml(P) {
     var A = P.asm, useAdj = A.on, val = function (o) { return useAdj ? o.op2 : o.op; };
     var list = PF_CH.map(function (c) { var o = P.ch[c[0]]; return { k: c[0], name: c[1], color: c[2], o: o, v: val(o), extra: useAdj ? o.fee + o.ship : 0 }; });
@@ -2108,7 +2109,7 @@
       h += '<div class="pfbar' + (x.v < 0 ? ' loss' : '') + '">' + seg(o.cost, 'pcost', '원가') + seg(o.ad, 'pad', '광고비') + seg(x.extra, 'pfee', '수수료, 배송비용') + seg(x.v, 'pop', '영업이익') + '</div>';
       h += '<div class="pfv num"><b class="' + (x.v < 0 ? 'down' : '') + '">' + n0(x.v) + '</b><small>이익률 ' + pfPct(rev > 0 ? x.v / rev : null) + (roiCh !== null ? ', 광고비 1원당 ' + roiCh.toFixed(2) + '원' : '') + '</small></div></div>';
     });
-    h += '<div class="legendrow"><span class="legend"><span class="dotc" style="background:#C9CDD6"></span>원가</span><span class="legend"><span class="dotc" style="background:#6B7280"></span>광고비</span>' + (useAdj ? '<span class="legend"><span class="dotc" style="background:#E5B84B"></span>수수료, 배송비용</span>' : '') + '<span class="legend">채널 색 = 영업이익</span></div>';
+    h += '<div class="legendrow"><span class="legend"><span class="dotc" style="background:#D5D8DE"></span>원가</span><span class="legend"><span class="dotc" style="background:#7C8494"></span>광고비</span>' + (useAdj ? '<span class="legend"><span class="dotc" style="background:#3F4551"></span>수수료, 배송비용</span>' : '') + '<span class="legend">채널 색 = 영업이익</span></div>';
     h += '</div></div>';
     var neg = list.filter(function (x) { return x.v < 0; });
     h += '<p class="note">도넛 = 흑자 채널의 영업이익 비중' + (neg.length ? ' (영업손실 채널 ' + neg.map(function (x) { return x.name + ' ' + n0(x.v) + '원'; }).join(', ') + '은 도넛에서 제외, 합계에는 포함)' : '') + '. 막대 = 매출 100% 기준 비용 구조, 막대 끝 채널 색 부분이 영업이익. 영업손실이면 비용 합계 기준 막대, 빨간 테두리</p></section>';
@@ -2175,7 +2176,7 @@
     h += '</section>';
     h += pfContribHtml(P);
     // 손익표
-    var cols = [['naver', '네이버'], ['coupang', '쿠팡로켓'], ['other', '기타몰']];
+    var cols = PF_CH;
     function line(label, get, cls, fmt) {
       var r = '<tr' + (cls ? ' class="' + cls + '"' : '') + '><th scope="row">' + label + '</th>';
       cols.forEach(function (c) { r += '<td class="r num">' + (fmt || pfMoney)(get(P.ch[c[0]], c[0])) + '</td>'; });
@@ -2198,7 +2199,7 @@
       h += line('반영 후 영업이익', function (o) { return o.op2; }, 'sum');
       h += line('반영 후 이익률', function (o) { return rate(o.op2, o.rev); }, '', pfPct);
     }
-    h += '</tbody></table></div><p class="note pad">네이버 = 순매출 - 원가 - 스토어 광고비(SA + 메타 + 애드부스트). 쿠팡로켓 = 입고 금액(납품가) - 원가 - 쿠팡애즈 (직매입, 수수료/배송비 없음). 기타몰 = 매출 - 원가. 매출은 원가 확인 판매분 기준.' + (A.on ? ' 가정 비용은 이익 계산 포함 매출 비율만큼 차감.' : '') + '</p></section>';
+    h += '</tbody></table></div><p class="note pad">네이버 = 순매출 - 원가 - 스토어 광고비(SA + 메타 + 애드부스트). 쿠팡로켓 = 입고 금액(납품가) - 원가 - 쿠팡애즈 (직매입, 수수료/배송비 없음). 카카오 = 카카오 선물하기 매출 - 원가. 기타몰 = 그 밖의 몰 매출 - 원가. 매출은 원가 확인 판매분 기준.' + (A.on ? ' 가정 비용은 이익 계산 포함 매출 비율만큼 차감.' : '') + '</p></section>';
     // 추이
     var unit = C.profitUnit(S.from, S.to), T = C.profitTrend(DATA, S.from, S.to, unit);
     h += '<section class="card" aria-label="영업이익 추이"><div class="card-h"><h2>채널별 영업이익 추이</h2><span class="hint">' + UNIT_NAME[unit] + ' 단위, 막대에 마우스를 올리면 상세 표시</span></div>' + pfChart(T, A.on);
