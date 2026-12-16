@@ -993,6 +993,7 @@
     var end = sl ? addDays(sl, -FEE_LAG) : l; if (end > l) end = l;
     return end < f ? null : { from: f, to: end, lastOrder: l, lastSettle: sl };
   }
+  var PF_KEYS = ['naver', 'coupang', 'kakao', 'other'];
   function profit(data, from, to) {
     var X = items(data, from, to), S = summary(data, from, to), O = OPT;
     function zc() { return { rev: 0, cost: 0, excl: 0, revAll: 0, revRaw: 0, ad: 0 }; }
@@ -1015,6 +1016,16 @@
       if (code !== NONE && (it.revAll || it.cost)) rows.push(it);
     });
     ch.naver.ad = S.adStore; ch.coupang.ad = S.coupAdCost;
+    // 기타몰에서 카카오 선물하기를 따로 뗀다 (몰 이름에 '카카오'). 원가 규칙은 items()와 같음
+    var cx = costIndex(data.costVer), kakao = zc();
+    data.other.forEach(function (e) {
+      if (!inRange(e.d, from, to) || !/카카오/.test(e.market || '')) return;
+      var code = itemCode(e.code) || NONE, rv = e.amount * VR.other, c = code === NONE || !e.qty ? null : itemCost(cx, code, e.d);
+      kakao.revAll += rv; kakao.revRaw += e.amount;
+      if (c === null) kakao.excl += rv; else { kakao.rev += rv; kakao.cost += c * e.qty * VC; }
+    });
+    ch.kakao = kakao;
+    ['rev', 'cost', 'excl', 'revAll', 'revRaw'].forEach(function (k) { ch.other[k] -= kakao[k]; if (Math.abs(ch.other[k]) < 0.01) ch.other[k] = 0; });
     // 품목에 직접 연결되는 광고비 (네이버 SA 소재, 쿠팡애즈 상품). 나머지는 공통 광고비
     var linked = 0, adm = {};
     adItemList(data, from, to, 'all').forEach(function (a) { adm[a.key] = a.cost; });
@@ -1025,7 +1036,7 @@
     // 가정 비용
     var kk = { rev: 0, fee: 0, ord: {} }, otherOrd = 0;
     (data.kakao || []).forEach(function (e) { if (!e.ok || !inRange(e.d, from, to)) return; kk.rev += e.amt; kk.fee += e.fee; kk.ord[e.ord] = 1; });
-    data.other.forEach(function (e) { if (inRange(e.d, from, to) && e.src !== 'kakao') otherOrd++; });
+    data.other.forEach(function (e) { if (inRange(e.d, from, to) && !/카카오/.test(e.market || '')) otherOrd++; });
     var kkOrd = Object.keys(kk.ord).length;
     function share(c) { return ch[c].revAll > 0 ? ch[c].rev / ch[c].revAll : 0; }
     // 네이버 실제 수수료: 정산 데이터가 있는 주문일 구간(첫 주문일 ~ 마지막 정산기준일 14일 전)은 정산서 금액, 나머지는 가정 수수료율
@@ -1038,16 +1049,17 @@
     var fee = {
       naver: (fa.prod + netOut * O.pfNaverFee / 100) * share('naver'),
       coupang: 0,
-      other: (kk.fee + Math.max(0, ch.other.revRaw - kk.rev) * O.pfOtherFee / 100) * share('other')
+      kakao: (kk.fee + Math.max(0, ch.kakao.revRaw - kk.rev) * KAKAO_FEE) * share('kakao'), // 주문 파일 없는 옛 시트 줄도 20%
+      other: Math.max(0, ch.other.revRaw) * O.pfOtherFee / 100 * share('other')
     };
-    var orders = { naver: S.naverOrders, coupang: 0, other: kkOrd + otherOrd };
+    var orders = { naver: S.naverOrders, coupang: 0, kakao: kkOrd, other: otherOrd };
     // 순 배송비용 = 택배비(가정 × 주문 건수) - 고객 결제 배송비 + 배송비 수수료. 무료배송 주문은 택배비 전액이 우리 부담으로 잡힌다
     // 택배비 가정이 0이면 계산하지 않는다 (고객 배송비만 남아 이익이 부풀려지므로)
     var shipNaver = O.pfShip > 0 ? (orders.naver * O.pfShip - shipRev * VR.naver + fa.ship + shipRevOut * O.pfNaverFee / 100) * share('naver') : 0;
-    var ship = { naver: shipNaver, coupang: 0, other: orders.other * O.pfShip * share('other') };
+    var ship = { naver: shipNaver, coupang: 0, kakao: orders.kakao * O.pfShip * share('kakao'), other: orders.other * O.pfShip * share('other') };
     asm.shipRev = shipRev * VR.naver;
     var tot = zc(); tot.fee = 0; tot.ship = 0;
-    ['naver', 'coupang', 'other'].forEach(function (c) {
+    PF_KEYS.forEach(function (c) {
       var o = ch[c]; o.gp = o.rev - o.cost; o.op = o.gp - o.ad; o.fee = fee[c]; o.ship = ship[c]; o.op2 = o.op - o.fee - o.ship; o.orders = orders[c];
       tot.rev += o.rev; tot.cost += o.cost; tot.excl += o.excl; tot.revAll += o.revAll; tot.ad += o.ad; tot.fee += o.fee; tot.ship += o.ship;
     });
@@ -1060,7 +1072,7 @@
   }
   function profitUnit(from, to) { var n = dayDiff(from, to) + 1; return n <= 14 ? 'day' : n <= 120 ? 'week' : 'month'; }
   function profitTrend(data, from, to, unit) {
-    return trendBuckets(from, to, unit).map(function (b) { var P = profit(data, b.from, b.to), on = P.asm.on; return { from: b.from, to: b.to, key: b.key, op: P.tot.op, op2: P.tot.op2, rev: P.tot.rev, ad: P.tot.ad, rate: P.tot.opRate, ch: { naver: on ? P.ch.naver.op2 : P.ch.naver.op, coupang: on ? P.ch.coupang.op2 : P.ch.coupang.op, other: on ? P.ch.other.op2 : P.ch.other.op } }; });
+    return trendBuckets(from, to, unit).map(function (b) { var P = profit(data, b.from, b.to), on = P.asm.on; return { from: b.from, to: b.to, key: b.key, op: P.tot.op, op2: P.tot.op2, rev: P.tot.rev, ad: P.tot.ad, rate: P.tot.opRate, ch: PF_KEYS.reduce(function (m, k) { m[k] = on ? P.ch[k].op2 : P.ch[k].op; return m; }, {}) }; });
   }
 
   /* ───────── 프로모션 (기획전, 할인, 쿠폰, 사은품 등) ─────────
@@ -1564,7 +1576,7 @@
     backupRows: backupRows, restoreDiff: restoreDiff, canonJson: canonJson,
     skuMapParse: skuMapParse, skuMapMerge: skuMapMerge, skuUnmappedList: skuUnmappedList, skuMapStats: skuMapStats, skuCodeText: skuCodeText,
     skuAggregate: skuAggregate, skuUnmapped: skuUnmapped, skuParseOpt: skuParseOpt, orderCheck: orderCheck,
-    costPick: costPick, costIndex: costIndex, costAt: costAt, costMerge: costMerge, products: products, productSeries: productSeries, items: items, itemOrder: itemOrder, adTree: adTree, adPathSeries: adPathSeries, adItemDaily: adItemDaily, adItemList: adItemList, adCreatives: adCreatives, saCreativeStats: saCreativeStats, saCreativeDaily: saCreativeDaily, coupAdCode: coupAdCode, AD_OTHER: AD_OTHER, trafficDaily: trafficDaily, trafficBucket: trafficBucket, trafficTotal: trafficTotal, trafficPaths: trafficPaths, trafficItems: trafficItems, profit: profit, feeSpan: feeSpan, profitUnit: profitUnit, profitTrend: profitTrend, trafficOrder: trafficOrder, pageCodes: pageCodes, queryTop: queryTop, custDemo: custDemo, itemSeries: itemSeries, itemMaster: itemMaster, NONE: NONE, COUP_MAP: COUP_MAP,
+    costPick: costPick, costIndex: costIndex, costAt: costAt, costMerge: costMerge, products: products, productSeries: productSeries, items: items, itemOrder: itemOrder, adTree: adTree, adPathSeries: adPathSeries, adItemDaily: adItemDaily, adItemList: adItemList, adCreatives: adCreatives, saCreativeStats: saCreativeStats, saCreativeDaily: saCreativeDaily, coupAdCode: coupAdCode, AD_OTHER: AD_OTHER, trafficDaily: trafficDaily, trafficBucket: trafficBucket, trafficTotal: trafficTotal, trafficPaths: trafficPaths, trafficItems: trafficItems, profit: profit, PF_KEYS: PF_KEYS, feeSpan: feeSpan, profitUnit: profitUnit, profitTrend: profitTrend, trafficOrder: trafficOrder, pageCodes: pageCodes, queryTop: queryTop, custDemo: custDemo, itemSeries: itemSeries, itemMaster: itemMaster, NONE: NONE, COUP_MAP: COUP_MAP,
     supplyList: supplyList, otherSaleList: otherSaleList, supplyBoxes: supplyBoxes,
     itemInfo: itemInfo, priceAt: priceAt, priceMerge: priceMerge, ITEM_PARTS: ITEM_PARTS, kakaoOrders: kakaoOrders, kakaoMapOf: kakaoMapOf, KAKAO_MAP: KAKAO_MAP, isNoErp: isNoErp,
     itemTrend: itemTrend, itemOther: itemOther, itemDays: itemDays, trendBuckets: trendBuckets,
