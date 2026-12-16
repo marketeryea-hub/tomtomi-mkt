@@ -9,7 +9,7 @@
   var DATA = null, RAW = null;      // 정리된 데이터
   var META = {};        // 불러오기 결과(기타마켓 연결 여부 등)
   var S = { stag: '', ssel: [], mtag: '', msort: 'cost', msel: [], mapage: 0, view: 'home', from: '', to: '', preset: '1', cmp: 'off', cmpFrom: '', cmpTo: '', ch: 'all', unit: 'auto', ad: 'store', page: 0, pch: 'all', pmode: 'item', open: '', draft: null, costMsg: '', saving: false, q: '', sel: [], selMsg: '', tpage: 0, topen: '', acOpen: {}, acSel: null, acBasis: 'ad', adView: 'camp', aitem: '', amd: 'all', apage: 0, aopen: {}, aiq: '', ppage: 0, psize: 10, dsort: 'new', ipage: 0, ptunit: 'auto', ptmet: 'qty', mpage: 0 };
-  var READY = { home: 1, sales: 1, ads: 1, products: 1, customers: 1, promo: 1, data: 1, slack: 1, itemadmin: 1, feedback: 1, supply: 1, settings: 1, othersale: 1 }; // 옮겨온 메뉴
+  var READY = { home: 1, sales: 1, ads: 1, products: 1, customers: 1, promo: 1, profit: 1, data: 1, slack: 1, itemadmin: 1, feedback: 1, supply: 1, settings: 1, othersale: 1 }; // 옮겨온 메뉴
   var STORE_KEY = 'tt6_state';
 
   var VIEWS = [
@@ -19,6 +19,7 @@
     { id: 'products', label: '상품', group: 'view' },
     { id: 'customers', label: '고객/유입', group: 'view' },
     { id: 'promo', label: '프로모션', group: 'view' },
+    { id: 'profit', label: '수익분석', group: 'view' },
     { id: 'slack', label: '슬랙 리포트', group: 'manage' },
     { id: 'data', label: '데이터 관리', group: 'manage' },
     { id: 'itemadmin', label: '상품 관리', group: 'manage' },
@@ -318,7 +319,7 @@
 
   /* ───────── 표 넘겨보기: 최근 날짜부터 10줄씩 ───────── */
   var PAGE_SIZE_DEF = 10;
-  var PSIZES = [10, 20, 30, 40, 50], PFIELDS = ['page', 'apage', 'tpage', 'ppage', 'ipage', 'mpage', 'spage', 'mapage', 'ospage', 'adpage', 'atpage'];
+  var PSIZES = [10, 20, 30, 40, 50], PFIELDS = ['page', 'apage', 'tpage', 'ppage', 'ipage', 'mpage', 'spage', 'mapage', 'ospage', 'adpage', 'atpage', 'pfpage'];
   var EXPORT_ALL = false; // 엑셀로 내보낼 때: 모든 줄을 한 번에, 펼칠 수 있는 줄은 다 펼쳐서 그린다
   function pageOf(list, size, field) {
     var f = field || 'page', PAGE_SIZE = PSIZES.indexOf(+S.psize) >= 0 ? +S.psize : 10, pages = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
@@ -2060,6 +2061,113 @@
     h += '</section></div>';
     return h;
   }
+  /* ───────── 수익분석 (영업이익) ─────────
+   * 질문 하나: 내 마케팅 활동(광고비)이 결국 영업이익을 내고 있나. 계산 규칙은 calc.js profit() 주석
+   * 손익표(채널 × 매출 → 원가 → 매출총이익 → 광고비 → 영업이익), 추이, 품목별 기여, 수수료/배송비 가정
+   */
+  function pfMoney(v) { return v === null || v === undefined ? '-' : '<span class="' + (v < 0 ? 'down' : '') + '">' + n0(v) + '</span>'; }
+  function pfPct(v) { return v === null || v === undefined ? '-' : (v * 100).toFixed(1) + '%'; }
+  function pfRoi(v) { return v === null || v === undefined ? '-' : Math.round(v * 100).toLocaleString('ko-KR') + '%'; }
+  function pfChart(T, asm) {
+    var W = 760, H = 230, L = 56, R = 16, Tp = 14, B = 30, pw = W - L - R, ph = H - Tp - B, n = T.length;
+    if (!n) return '';
+    var mx = 0, mn = 0;
+    T.forEach(function (o) { [o.op, asm ? o.op2 : o.op].forEach(function (v) { if (v > mx) mx = v; if (v < mn) mn = v; }); });
+    if (mx === mn) mx = mn + 1;
+    function y(v) { return Tp + (mx - v) / (mx - mn) * ph; }
+    var step = pw / n, bw = Math.max(3, Math.min(34, step * 0.6)), s = '<svg class="chart" role="img" aria-label="영업이익 추이 막대 차트" viewBox="0 0 ' + W + ' ' + H + '">';
+    [mx, (mx + mn) / 2, mn].forEach(function (v) { s += '<text x="' + (L - 6) + '" y="' + (y(v) + 4) + '" text-anchor="end">' + shortWon(v) + '</text>'; });
+    s += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y(0) + '" y2="' + y(0) + '" stroke="var(--text)" stroke-width="1"></line>';
+    var every = Math.max(1, Math.ceil(n / 8));
+    T.forEach(function (o, i) {
+      var cx = L + step * (i + 0.5), top = Math.min(y(o.op), y(0)), hgt = Math.abs(y(o.op) - y(0));
+      s += '<rect x="' + (cx - bw / 2).toFixed(1) + '" y="' + top.toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + Math.max(1, hgt).toFixed(1) + '" fill="' + (o.op < 0 ? 'var(--down)' : 'var(--accent)') + '" rx="2"></rect>';
+      if (asm) s += '<line x1="' + (cx - bw / 2 - 3).toFixed(1) + '" x2="' + (cx + bw / 2 + 3).toFixed(1) + '" y1="' + y(o.op2).toFixed(1) + '" y2="' + y(o.op2).toFixed(1) + '" stroke="var(--text)" stroke-width="2" stroke-dasharray="3 2"></line>';
+      var lab = o.from === o.to ? mdot(o.from) : mdot(o.from) + '~' + mdot(o.to);
+      if (i % every === 0) s += '<text x="' + cx.toFixed(1) + '" y="' + (H - 8) + '" text-anchor="middle">' + esc(o.key.length === 7 ? o.key.replace('-', '.') : mdot(o.from)) + '</text>';
+      var tip = [lab, '영업이익 ' + won(o.op) + '원', '이익률 ' + pfPct(o.rate), '매출(이익 계산 포함) ' + won(o.rev) + '원', '광고비 ' + won(o.ad) + '원'];
+      if (asm) tip.splice(2, 0, '수수료, 배송비 반영 ' + won(o.op2) + '원');
+      s += '<rect class="hit" x="' + (L + step * i).toFixed(1) + '" y="' + Tp + '" width="' + step.toFixed(1) + '" height="' + ph + '" data-tip="' + esc(tip.join('|')) + '"></rect>';
+    });
+    return s + '</svg>';
+  }
+  function viewProfit() {
+    var cr = cmpRange(), has = !!cr && cr.to >= DATA.first, P = C.profit(DATA, S.from, S.to), Q = has ? C.profit(DATA, cr.from, cr.to) : null;
+    var t = P.tot, q = Q ? Q.tot : null, A = P.asm, h = '';
+    // 판단 문장
+    var verdict;
+    if (!(t.rev > 0)) verdict = '이 기간에는 원가가 있는 매출이 없어 영업이익을 계산할 수 없어요.';
+    else if (t.ad > 0 && t.op >= 0) verdict = '이 기간 광고비 <b>' + n0(t.ad) + '원</b>을 쓰고 영업이익 <b>' + n0(t.op) + '원</b>이 남았어요. 광고비 1원당 <b>' + (t.op / t.ad).toFixed(2) + '원</b>을 남긴 셈이에요.';
+    else if (t.ad > 0) verdict = '이 기간은 <b class="warn">적자 ' + n0(-t.op) + '원</b>이에요. 광고비(' + n0(t.ad) + '원)가 매출총이익(' + n0(t.gp) + '원)보다 커요.';
+    else verdict = '이 기간 광고비 없이 영업이익 <b>' + n0(t.op) + '원</b>이에요.';
+    if (t.rev > 0 && t.ad > 0) verdict += ' 손익분기 광고비는 <b>' + n0(t.gp) + '원</b>이에요 (광고비가 이 금액을 넘으면 적자).';
+    if (q && q.rev > 0) verdict += ' 비교 기간보다 영업이익이 <b class="' + (t.op - q.op >= 0 ? 'up' : 'down') + '">' + signed(t.op - q.op) + '원</b>.';
+    h += '<section class="card" aria-label="수익분석"><div class="card-h"><h2>수익분석</h2><span class="hint">내 마케팅 활동이 결국 영업이익을 내고 있나</span></div><p class="note">' + verdict + '</p>';
+    if (P.exclCodes.length || P.unknown > 0) {
+      var ex = t.excl;
+      h += '<p class="note"><b class="warn">원가를 모르는 매출 ' + n0(ex) + '원은 이익 계산에서 뺐어요.</b> ' + (P.exclCodes.length ? '원가 미입력 품목: ' + esc(P.exclCodes.slice(0, 8).join(', ')) + (P.exclCodes.length > 8 ? ' 외 ' + (P.exclCodes.length - 8) + '개' : '') + '. ' : '') + (P.unknown > 0 ? '품목 미지정 매출 ' + n0(P.unknown) + '원 포함. ' : '') + '광고비는 그대로 빼서 실제보다 낮게(보수적으로) 나와요. <button type="button" class="linkbtn" data-act="view" data-key="itemadmin">상품 관리</button>에서 원가를 넣으면 바로 반영돼요.</p>';
+    }
+    h += '</section>';
+    // 요약 숫자
+    h += '<section class="strip" aria-label="수익 요약">';
+    h += cell('매출', n0(t.rev), dsub(t.rev, q ? q.rev : 0, has));
+    h += cell('원가', n0(t.cost), '매출의 ' + pfPct(t.rev > 0 ? t.cost / t.rev : null));
+    h += cell('매출총이익', pfMoney(t.gp), '마진율 ' + pfPct(t.gpRate));
+    h += cell('광고비', n0(t.ad), '매출의 ' + pfPct(t.adRate) + (has ? ', 이전 ' + n0(q.ad) : ''));
+    h += cell('영업이익', pfMoney(t.op), '이익률 ' + pfPct(t.opRate) + (has ? ', 이전 ' + n0(q.op) : ''), 1);
+    h += cell('광고 ROI', pfRoi(t.roi), '영업이익 ÷ 광고비' + (has && q.roi !== null ? ', 이전 ' + pfRoi(q.roi) : ''));
+    if (A.on) h += cell('수수료, 배송비 반영 시', pfMoney(t.op2), '이익률 ' + pfPct(t.opRate2) + ', ROI ' + pfRoi(t.roi2));
+    h += '</section>';
+    // 손익표
+    var cols = [['naver', '네이버'], ['coupang', '쿠팡로켓'], ['other', '기타몰']];
+    function line(label, get, cls, fmt) {
+      var r = '<tr' + (cls ? ' class="' + cls + '"' : '') + '><th scope="row">' + label + '</th>';
+      cols.forEach(function (c) { r += '<td class="r num">' + (fmt || pfMoney)(get(P.ch[c[0]], c[0])) + '</td>'; });
+      r += '<td class="r num b">' + (fmt || pfMoney)(get(t, 'tot')) + '</td>';
+      if (has) r += '<td class="r num">' + (fmt || pfMoney)(get(q, 'tot')) + '</td>';
+      return r + '</tr>';
+    }
+    function rate(a, b) { return b > 0 ? a / b : null; }
+    h += '<section class="card flush" aria-label="손익표"><div class="card-h pad"><h2>채널별 손익</h2><span class="hint">매출에서 원가, 광고비를 차례로 뺍니다</span></div><div class="scroll"><table class="tbl"><thead><tr><th scope="col">항목</th>' + cols.map(function (c) { return '<th scope="col" class="r">' + c[1] + '</th>'; }).join('') + '<th scope="col" class="r">합계</th>' + (has ? '<th scope="col" class="r">비교 기간</th>' : '') + '</tr></thead><tbody>';
+    h += line('매출', function (o) { return o.rev; });
+    h += line('(-) 원가', function (o) { return o.cost; });
+    h += line('매출총이익', function (o) { return o.rev - o.cost; }, 'sum');
+    h += line('마진율', function (o) { return rate(o.rev - o.cost, o.rev); }, '', pfPct);
+    h += line('(-) 광고비', function (o) { return o.ad; });
+    h += line('영업이익', function (o) { return o.rev - o.cost - o.ad; }, 'sum');
+    h += line('이익률', function (o) { return rate(o.rev - o.cost - o.ad, o.rev); }, '', pfPct);
+    if (A.on) {
+      h += line('(-) 수수료 (가정)', function (o) { return o.fee; });
+      h += line('(-) 택배비 (가정)', function (o) { return o.ship; });
+      h += line('반영 후 영업이익', function (o) { return o.op2; }, 'sum');
+      h += line('반영 후 이익률', function (o) { return rate(o.op2, o.rev); }, '', pfPct);
+    }
+    h += '</tbody></table></div><p class="note pad">네이버 = 순매출 - 원가 - 스토어 광고비(SA + 메타 + 애드부스트). 쿠팡로켓 = 입고 금액(납품가) - 원가 - 쿠팡애즈 (직매입이라 수수료, 배송비 없음). 기타몰 = 매출 - 원가. 매출은 원가를 아는 판매만 넣은 값이에요.' + (A.on ? ' 가정 비용도 이익 계산에 넣은 매출 비율만큼만 뺐어요.' : '') + '</p></section>';
+    // 추이
+    var unit = C.profitUnit(S.from, S.to), T = C.profitTrend(DATA, S.from, S.to, unit);
+    h += '<section class="card" aria-label="영업이익 추이"><div class="card-h"><h2>영업이익 추이</h2><span class="hint">' + UNIT_NAME[unit] + ' 단위. 막대에 마우스를 올리면 자세히 나와요</span></div>' + pfChart(T, A.on);
+    h += '<div class="legendrow"><span class="legend"><span class="dotc" style="background:var(--accent)"></span>영업이익</span><span class="legend"><span class="dotc" style="background:var(--down)"></span>적자</span>' + (A.on ? '<span class="legend">점선 = 수수료, 배송비 반영 시</span>' : '') + '</div>';
+    if (unit !== 'month') h += '<p class="note">쿠팡로켓은 입고(발주)일에 매출이 잡혀서 ' + UNIT_NAME[unit] + '마다 들쭉날쭉할 수 있어요. 판단은 기간 합계로 하세요.</p>';
+    h += '</section>';
+    // 품목별
+    var rows = tsSort('pf', P.rows, function (o, k) { return k === 'mg' ? rate(o.gp, o.rev) : o[k]; });
+    var pg = pageOf(rows, 10, 'pfpage'), X = itemModel(S.from, S.to);
+    h += '<section class="card flush" aria-label="품목별 영업이익 기여"><div class="card-h pad"><h2>품목별 영업이익 기여</h2><span class="hint">기본 순서: 품목 이익 큰 순. 제목을 누르면 정렬</span></div><div class="scroll"><table class="tbl wrap items"><thead><tr><th scope="col">품목코드</th><th scope="col">품목명</th><th scope="col">채널</th>' + tsTh('pf', 'revAll', '매출') + tsTh('pf', 'cost', '원가') + tsTh('pf', 'gp', '매출총이익') + tsTh('pf', 'mg', '마진율') + tsTh('pf', 'ad', '직접 광고비') + tsTh('pf', 'op', '품목 이익') + '</tr></thead><tbody>';
+    if (!rows.length) h += '<tr><td colspan="9" class="none">이 기간에 팔린 품목이 없어요.</td></tr>';
+    pg.rows.forEach(function (o) {
+      var chs = Object.keys(o.ch).map(function (c) { return CH_NAME[c]; }).join(', ');
+      h += '<tr><th scope="row">' + codeLabel(o.code) + '</th><td class="nm">' + esc(itemName(X, o.code)) + '</td><td>' + (chs || '<small class="zero">판매 없음</small>') + '</td><td class="r num">' + n0(o.revAll) + '</td>';
+      h += '<td class="r num">' + n0(o.cost) + '</td><td class="r num">' + pfMoney(o.gp) + '</td><td class="r num">' + pfPct(rate(o.gp, o.rev)) + '</td><td class="r num">' + n0(o.ad) + '</td><td class="r num b">' + pfMoney(o.op) + '</td>';
+      h += '</tr>';
+    });
+    h += '<tr class="sum"><th scope="row" colspan="3">공통 광고비 <small>(메타, 애드부스트, 품목을 알 수 없는 SA, 쿠팡애즈)</small></th><td colspan="4"></td><td class="r num">' + n0(P.commonAd) + '</td><td class="r num">' + pfMoney(-P.commonAd) + '</td></tr>';
+    h += '</tbody></table>' + pagerHtml(pg, true) + '</div><p class="note pad">품목 이익 = 매출총이익 - 직접 광고비. 직접 광고비 = 그 품목을 광고한 네이버 SA 소재, 쿠팡애즈 비용. 공통 광고비는 품목에 억지로 나누지 않았어요. 품목 이익을 모두 더하고 공통 광고비를 빼면 위의 영업이익과 같아요.</p></section>';
+    // 가정
+    h += '<section class="card" aria-label="수수료, 배송비 가정"><div class="card-h"><h2>수수료, 배송비를 넣으면?</h2><button type="button" class="chip" data-act="view" data-key="settings">기준값 설정에서 바꾸기</button></div>';
+    h += '<p class="note">지금 가정: 네이버 수수료 <b>' + A.naverFee + '%</b>, 기타몰 수수료 <b>' + A.otherFee + '%</b> (카카오는 20%), 주문 1건당 택배비 <b>' + n0(A.ship) + '원</b>. ' + (A.on ? '위 표와 차트에 "반영 시" 값이 함께 나와요.' : '모두 0이라 아직 반영하지 않았어요. 값을 넣으면 위 표에 "반영 후 영업이익"이 생겨요.') + '</p>';
+    h += '<p class="note">이 화면의 영업이익은 매출 - 원가 - 광고비예요. 인건비, 임대료 같은 고정비는 빠져 있어서 회계상 영업이익과 다를 수 있어요. 택배비는 고객이 낸 배송비가 아니라 우리가 택배사에 내는 비용이에요.</p></section>';
+    return h;
+  }
   function viewPromo() {
     var h = '', list = DATA.promos;
     h += '<section class="card" aria-label="프로모션"><div class="card-h"><h2>프로모션 성과</h2><span class="hint">기획전, 할인, 쿠폰, 사은품 행사를 등록하면 평소 대비 얼마나 더 팔렸고 얼마가 남았는지 계산합니다</span>' + (PL.open ? '' : '<button type="button" class="chip" data-act="plopen">광고 계획 세우기</button>') + (PR.form ? '' : '<button type="button" class="btn" data-act="pnew">+ 프로모션 등록</button>') + '</div>';
@@ -3009,7 +3117,7 @@
 
   /* ───────── 그리기 ───────── */
   function viewHtml(cur) {
-    return cur.id === 'home' ? viewHome() : cur.id === 'sales' ? viewSales() : cur.id === 'ads' ? viewAds() : cur.id === 'products' ? viewProducts() : cur.id === 'customers' ? viewCustomers() : cur.id === 'promo' ? viewPromo() : cur.id === 'data' ? viewData() : cur.id === 'itemadmin' ? viewItemAdmin() : cur.id === 'feedback' ? viewFeedback() : cur.id === 'supply' ? viewSupply() : cur.id === 'othersale' ? viewOtherSale() : cur.id === 'settings' ? viewSettings() : cur.id === 'slack' ? viewSlack() : viewSoon(cur.label);
+    return cur.id === 'home' ? viewHome() : cur.id === 'sales' ? viewSales() : cur.id === 'ads' ? viewAds() : cur.id === 'products' ? viewProducts() : cur.id === 'customers' ? viewCustomers() : cur.id === 'promo' ? viewPromo() : cur.id === 'profit' ? viewProfit() : cur.id === 'data' ? viewData() : cur.id === 'itemadmin' ? viewItemAdmin() : cur.id === 'feedback' ? viewFeedback() : cur.id === 'supply' ? viewSupply() : cur.id === 'othersale' ? viewOtherSale() : cur.id === 'settings' ? viewSettings() : cur.id === 'slack' ? viewSlack() : viewSoon(cur.label);
   }
   /* ───────── 지금 화면 전체를 엑셀로 ─────────
    * 지금 보는 메뉴를 "모든 줄, 다 펼친 상태"로 한 번 더 그린 뒤, 그 안의 요약 칸과 표를 시트로 옮긴다.
@@ -3264,6 +3372,10 @@
     ['프로모션 > 광고 계획', [
       ['planGrowth', '작년 대비 기본 성장률', '%', -90, 500, '계획을 처음 열 때 들어가는 값'],
       ['planWarn', '하루 예산이 작년의 몇 배를 넘으면 경고', '배', 1, 20, '']]],
+    ['수익분석 > 수수료, 배송비 가정', [
+      ['pfNaverFee', '네이버 수수료율 (결제 수수료 + 매출 연동 수수료)', '%', 0, 30, '0이면 반영하지 않아요. 순매출에 이 비율을 곱해요'],
+      ['pfOtherFee', '기타몰 수수료율 (카카오 선물하기 제외)', '%', 0, 50, '카카오는 주문 파일의 20%를 그대로 써요'],
+      ['pfShip', '주문 1건당 택배비 (우리가 내는 비용)', '원', 0, 20000, '네이버 결제 건수, 기타몰 주문 수에 곱해요. 쿠팡로켓은 직매입이라 없어요']]],
     ['백업', [
       ['backupDays', '백업한 지 며칠이 지나면 왼쪽 아래에 경고', '일', 1, 90, '']]]
   ];
@@ -3496,7 +3608,7 @@
     else if (act === 'stag') { S.stag = key; S.sapage = 0; }
     else if (act === 'sselclear') S.ssel = [];
     else if (act === 'msort') { S.msort = key; S.mapage = 0; }
-    else if (act === 'tsort') { var tb = key.split('|')[0], tk = key.split('|')[1]; if (!S.ts) S.ts = {}; var cur = S.ts[tb]; S.ts[tb] = !cur || cur.k !== tk ? { k: tk, dir: 'desc' } : cur.dir === 'desc' ? { k: tk, dir: 'asc' } : null; S.page = 0; S.adpage = 0; S.mapage = 0; S.atpage = 0; }
+    else if (act === 'tsort') { var tb = key.split('|')[0], tk = key.split('|')[1]; if (!S.ts) S.ts = {}; var cur = S.ts[tb]; S.ts[tb] = !cur || cur.k !== tk ? { k: tk, dir: 'desc' } : cur.dir === 'desc' ? { k: tk, dir: 'asc' } : null; S.page = 0; S.adpage = 0; S.mapage = 0; S.atpage = 0; S.pfpage = 0; }
     else if (act === 'mselclear') S.msel = [];
     else if (act === 'logall') S.logAll = !S.logAll;
     else if (act === 'kksave') { kakaoSave(); return; }
