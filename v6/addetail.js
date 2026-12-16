@@ -157,6 +157,30 @@
     return out;
   }
   function feeKey(e) { return e.po + '|' + e.k + '|' + e.t + '|' + (e.pay || '') + '|' + (e.path || ''); }
+  // 택배사(CJ 대한통운) 기업고객 정산현황 > 송장별 엑셀. 머리글 2줄(운임 > 기본운임, 총운임 / 발송고객 > 고객명 등)
+  // 톰토미 송장만 저장: 발송고객이 스타원엔터테인먼트 + 품명에 톰토미 판매 상품 이름 (예영 확인: 스타원 코퍼레이션 발송분, 품명 '음반', '기타'는 톰토미 아님)
+  // 보내는분, 받는분, 주소, 전화번호, 인수자명은 저장하지 않는다. 인수자명은 쿠팡 입고 여부(cp)로만 바꾼다
+  var TT_NAME = /톰토미|위인|사운드북|사운북|스티커북|세이펜|도미노|스마트 ?피규어|두들|가방퍼즐|IQ|공룡 ?마이크|인기동요|명작동화|캐롤 ?2CD|선택1|선택: |튼튼|학산키즈|빅롤|놀이북|워크북|봉제인형|모찌|스틱풍선|말랑|마트 공룡|공룡 특생|공룡 2종/;
+  function courier(wb) {
+    var X = root.XLSX, ws = wb.Sheets[wb.SheetNames[0]], all = X.utils.sheet_to_json(ws, { header: 1, raw: true, defval: '' });
+    if (all.length < 3) return null;
+    function clean(v) { return String(v === null || v === undefined ? '' : v).replace(/_x000D_/g, '').replace(/\s+/g, ''); }
+    var h0 = all[0].map(clean), h1 = all[1].map(clean), last = '', keys = [];
+    h0.forEach(function (v, i) { if (v) last = v; keys.push(h1[i] ? last + '|' + h1[i] : (v || last)); });
+    function at(k) { return keys.indexOf(k); }
+    var c = { no: at('운송장번호'), box: at('박스타입'), nm: at('품명'), fee: at('운임|총운임'), d: at('집화일자'), who: at('인수자명'), snd: at('발송고객|고객명') };
+    if (c.no < 0 || c.fee < 0 || c.d < 0 || c.nm < 0) return null;
+    var out = [], skip = 0;
+    all.slice(2).forEach(function (r) {
+      var no = String(r[c.no] || '').trim(); if (!no) return;
+      var d = day(r[c.d]); if (!d) return;
+      var nm = String(r[c.nm] || '').trim(), snd = c.snd >= 0 ? String(r[c.snd] || '') : '스타원엔터테인먼트';
+      if (!/스타원 ?엔터/.test(snd) || !TT_NAME.test(nm)) { skip++; return; }
+      out.push({ d: d, no: no, fee: num(r[c.fee]), box: c.box >= 0 ? String(r[c.box] || '').trim() : '', nm: nm.slice(0, 60), cp: c.who >= 0 && /쿠팡/.test(String(r[c.who] || '')) ? 1 : 0 });
+    });
+    out.skipped = skip;
+    return out;
+  }
   // 네이버 광고 관리 화면의 소재 목록 다운로드(xlsx): '소재' 칸 끝에 스마트스토어 주소, 쇼핑상품 ID, 몰상품 ID가 붙어 있다
   function creatives(wb) {
     var X = root.XLSX, ws = wb.Sheets[wb.SheetNames[0]];
@@ -177,7 +201,7 @@
     var lines = String(text || '').replace(/^\uFEFF/, '').split(/\r?\n/).slice(0, 5);
     return lines.some(function (l) { return /캠페인/.test(l) && (/광고그룹/.test(l) || /소재/.test(l)); });
   }
-  var api = { naver: naver, coupang: coupang, meta: meta, kakao: kakao, naverFee: naverFee, feeKey: feeKey, creatives: creatives, isDetailCsv: isDetailCsv, _day: day, _num: num };
+  var api = { naver: naver, coupang: coupang, meta: meta, kakao: kakao, naverFee: naverFee, feeKey: feeKey, courier: courier, creatives: creatives, isDetailCsv: isDetailCsv, _day: day, _num: num };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.TTAdDetail = api;
 })(typeof window !== 'undefined' ? window : globalThis);

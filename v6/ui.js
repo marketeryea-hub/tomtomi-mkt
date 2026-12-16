@@ -1574,7 +1574,7 @@
    * 바뀌는 (채널, 날짜)만 골라 보여준 뒤, 확인을 누르면 그 줄만 저장한다. 그날 첫 저장 전에는 백업을 자동으로 받는다.
    */
   var UP = { busy: false, msg: '', plan: null, saving: false };
-  var CH_LABEL = { naver: '네이버 판매', naverProd: '네이버 상품별 판매', naverVisit: '유입경로', naverProdVisit: '상품별 유입', naverOrder: '주문조회', naverAd: '네이버 SA', naverAdDetail: '네이버 SA 상세 (캠페인, 광고그룹, 소재)', naverAdCreative: '네이버 소재 → 상품 연결표', coupAdDetail: '쿠팡애즈 상세 (캠페인, 광고그룹, 상품)', naverAdBoost: '애드부스트', kakaoOrder: '카카오 선물하기 주문', naverFee: '네이버 정산 수수료', metaAd: '메타', metaAdDetail: '메타 상세 (캠페인, 광고 세트, 소재)', coupAd: '쿠팡애즈', coupStock: '쿠팡로켓' };
+  var CH_LABEL = { naver: '네이버 판매', naverProd: '네이버 상품별 판매', naverVisit: '유입경로', naverProdVisit: '상품별 유입', naverOrder: '주문조회', naverAd: '네이버 SA', naverAdDetail: '네이버 SA 상세 (캠페인, 광고그룹, 소재)', naverAdCreative: '네이버 소재 → 상품 연결표', coupAdDetail: '쿠팡애즈 상세 (캠페인, 광고그룹, 상품)', naverAdBoost: '애드부스트', kakaoOrder: '카카오 선물하기 주문', naverFee: '네이버 정산 수수료', courier: '택배 송장별 운임', metaAd: '메타', metaAdDetail: '메타 상세 (캠페인, 광고 세트, 소재)', coupAd: '쿠팡애즈', coupStock: '쿠팡로켓' };
   var BK_KEY = 'tt6_backup_day';
   function backupDay() { try { return localStorage.getItem(BK_KEY) || ''; } catch (e) { return ''; } }
   function canon(rows) { return JSON.stringify(rows.map(function (r) { return JSON.stringify(r, Object.keys(r).sort()); }).sort()); }
@@ -1596,6 +1596,20 @@
           list.push(item);
           if (!type && /\.xlsx$/i.test(name)) { // 이름으로 모르는 xlsx: 카카오 선물하기 주문, 네이버 소재 목록인지 칸 이름으로 확인
             var cwb = root.XLSX.read(buf, { type: 'array' }), kko = root.TTAdDetail.kakao(cwb);
+            var cjh = (root.XLSX.utils.sheet_to_json(cwb.Sheets[cwb.SheetNames[0]], { header: 1 })[0] || []).map(function (v) { return String(v || '').trim(); });
+            if (cjh.indexOf('집배일자') >= 0 && cjh.indexOf('총운임') >= 0) { item.err = '택배 일별 합계 파일이라 톰토미 몫을 구분할 수 없음. 기업고객 정산현황의 송장별 엑셀을 올려 주세요'; return; }
+            var cjr = root.TTAdDetail.courier(cwb);
+            if (cjr && (cjr.length || cjr.skipped)) {
+              var cjm = {}; cjr.forEach(function (e) { cjm[e.no] = e; });
+              var cjgone = {}; DB.courier = (DB.courier || []).filter(function (e) { if (e && cjm[e.no]) { cjgone[e.d] = 1; return false; } return true; }).concat(Object.keys(cjm).map(function (k) { return cjm[k]; })); // 같은 운송장은 새 값으로
+              var cjd = {}; cjr.forEach(function (e) { cjd[e.d] = 1; }); Object.keys(cjgone).forEach(function (d) { cjd[d] = 1; });
+              item.keys = Object.keys(cjd).map(function (d) { P.touched['courier|' + d] = 1; return 'courier|' + d; });
+              var cjds = cjr.map(function (e) { return e.d; }).sort(), cjf = cjr.reduce(function (a, e) { return a + e.fee; }, 0), cjc = cjr.filter(function (e) { return e.cp; }).length;
+              item.type = 'courier'; item.label = '택배 송장별 정산 (톰토미 송장만)'; item.ok = cjr.length > 0;
+              item.notes = [cjr.length ? '톰토미 송장 ' + cjr.length + '건 (쿠팡 입고 ' + cjc + '건), 운임 합계 ' + n0(cjf) + '원 (집화일 ' + cjds[0] + ' ~ ' + cjds[cjds.length - 1] + '). 톰토미 아닌 송장 ' + cjr.skipped + '건 제외. 받는 사람 정보는 저장하지 않음' : '톰토미 송장이 없습니다 (톰토미 아닌 송장 ' + cjr.skipped + '건)'];
+              if (!cjr.length) item.err = item.notes[0];
+              return;
+            }
             var nfe = root.TTAdDetail.naverFee(cwb);
             if (nfe && nfe.length) {
               var fk = {}; nfe.forEach(function (e) { fk[root.TTAdDetail.feeKey(e)] = e; });
@@ -2155,7 +2169,7 @@
     h += box('매출', '네이버 순매출, 쿠팡 입고 금액(공급가, 반출 차감), 카카오, 기타몰');
     h += op('−') + box('원가', '상품 관리 원가 × 판매 수량, 세트는 구성품 합');
     h += op('=') + box('매출총이익', '', 'mid');
-    h += op('−') + '<div class="pfgroup"><span class="pfgl">영업비용</span><div class="pfgin">' + box('광고비', '네이버 SA, 메타, 애드부스트, 쿠팡애즈') + op('+') + box('플랫폼 수수료', (A.actual ? '네이버 정산서 실제' : '네이버 가정 ' + A.naverFee + '%') + ', 카카오 20%, 기타몰 가정 ' + A.otherFee + '%') + op('+') + box('물류비', A.shipOn ? '택배비 ' + n0(A.ship) + '원 × 주문 건수 (가정) − 고객 결제 배송비' : '택배비 미입력, 미반영') + '</div></div>';
+    h += op('−') + '<div class="pfgroup"><span class="pfgl">영업비용</span><div class="pfgin">' + box('광고비', '네이버 SA, 메타, 애드부스트, 쿠팡애즈') + op('+') + box('플랫폼 수수료', (A.actual ? '네이버 정산서 실제' : '네이버 가정 ' + A.naverFee + '%') + ', 카카오 20%, 기타몰 가정 ' + A.otherFee + '%') + op('+') + box('물류비', (A.logiActual ? '택배 송장 실제 운임' + (A.ship > 0 ? ', 그 밖 기간 건당 ' + n0(A.ship) + '원 가정' : '') : A.shipOn ? '택배비 ' + n0(A.ship) + '원 × 주문 건수 (가정)' : '택배 송장, 택배비 미입력, 미반영') + (A.shipOn ? ' − 고객 결제 배송비' : '')) + '</div></div>';
     h += op('=') + box('영업이익', '', 'key');
     h += '<p class="pfnote">전부 VAT 제외 금액. 원가 모르는 판매는 매출, 원가 모두 제외. 인건비, 임대료 등 고정비 미포함</p></section>';
     return h;
@@ -2207,11 +2221,11 @@
     h += line('마진율', function (o) { return rate(o.rev - o.cost, o.rev); }, '', pfPct);
     h += line('(-) 광고비', function (o) { return o.ad; });
     h += line('(-) 플랫폼 수수료' + (A.actual ? ' <small>네이버 정산 실제 ' + Math.round(A.actual.share * 100) + '%</small>' : ' <small>가정</small>'), function (o) { return o.fee; });
-    if (A.shipOn) { h += line('(-) 물류비 <small>택배비 가정</small>', function (o) { return o.logi; }); h += line('(+) 고객 결제 배송비', function (o) { return o.shipIn; }); }
+    if (A.shipOn) { h += line('(-) 물류비 <small>' + (A.logiActual ? '택배 송장 실제' + (A.ship > 0 ? ' + 가정' : '') : '택배비 가정') + '</small>', function (o) { return o.logi; }); h += line('(+) 고객 결제 배송비', function (o) { return o.shipIn; }); }
     h += line('영업비용 합계', function (o) { return o.opex; }, 'sum');
     h += line('영업이익', function (o) { return o.op; }, 'sum');
     h += line('이익률', function (o) { return rate(o.op, o.rev); }, '', pfPct);
-    h += '</tbody></table></div><p class="note pad">네이버 광고비 = SA + 메타 + 애드부스트, 쿠팡로켓 광고비 = 쿠팡애즈 (직매입이라 수수료, 물류비 없음). 카카오, 기타몰은 광고비 없음. 매출은 원가 확인 판매분 기준.' + (A.on ? ' 가정 비용은 이익 계산 포함 매출 비율만큼 차감.' : '') + '</p></section>';
+    h += '</tbody></table></div><p class="note pad">네이버 광고비 = SA + 메타 + 애드부스트, 쿠팡로켓 광고비 = 쿠팡애즈 (직매입이라 수수료 없음, 물류비는 쿠팡 입고 택배 송장분). 카카오, 기타몰은 광고비 없음. 매출은 원가 확인 판매분 기준.' + (A.on ? ' 가정 비용은 이익 계산 포함 매출 비율만큼 차감.' : '') + '</p></section>';
     // 추이
     var unit = C.profitUnit(S.from, S.to), T = C.profitTrend(DATA, S.from, S.to, unit);
     h += '<section class="card" aria-label="영업이익 추이"><div class="card-h"><h2>채널별 영업이익 추이</h2><span class="hint">' + UNIT_NAME[unit] + ' 단위, 막대에 마우스를 올리면 상세 표시</span></div>' + pfChart(T, false);
@@ -2236,8 +2250,8 @@
     var NF = C.feeSpan(DATA);
     h += '<p class="note"><b>네이버 수수료</b>: ' + (NF ? '정산서 실제 금액 (주문일 ' + dot(NF.from) + ' ~ ' + dot(NF.to) + '), 그 밖의 기간은 가정 ' + A.naverFee + '%' + (NF.to < NF.lastOrder ? '<br>' + dot(C.addDays(NF.to, 1)) + ' 이후 주문은 구매확정 전 정산 미완료 구간으로 보고 가정값 적용 (마지막 정산기준일 ' + dot(NF.lastSettle) + ' 14일 전까지만 실제)' : '') : '정산서 없음, 가정 ' + A.naverFee + '% 적용. 데이터 관리에 [정산내역 > 건별 정산내역 > 수수료 상세] 엑셀 업로드 시 실제 금액으로 대체') + '</p>';
     h += '<p class="note"><b>기타몰 수수료</b>: 카카오 선물하기 20% (주문 파일 기준), 그 밖의 몰 가정 ' + A.otherFee + '%</p>';
-    h += '<p class="note"><b>물류비</b>: ' + (A.shipOn ? '주문 1건당 택배비 ' + n0(A.ship) + '원(가정) × 주문 건수 - 고객 결제 배송비 (이 기간 네이버 ' + n0(A.shipRev) + '원). 고객 결제 배송비에 붙은 수수료는 플랫폼 수수료에 포함. 택배사 정산서 반영 예정' : '택배비 가정 0원, 미반영. 기준값 설정에 주문 1건당 택배비 입력 시 반영') + '<br>무료배송 주문은 고객 결제 배송비가 0원이라 택배비 전액이 회사 부담으로 반영. 쿠팡로켓은 직매입이라 해당 없음</p>';
-    h += '<p class="note"><b>VAT 기준</b>: 전부 VAT 제외. 네이버 순매출, 기타몰 매출, 원가, 고객 결제 배송비 ÷ 1.1. 쿠팡로켓 입고 금액은 공급가액(원래 VAT 제외), 반출(회송)은 차감. 광고비는 매체 보고서 금액 그대로(VAT 제외로 봄). 수수료는 정산서, 주문 파일 금액 그대로</p><p class="note">영업이익 정의: 매출 - 원가 - 영업비용(광고비, 플랫폼 수수료, 물류비). 인건비, 임대료 등 고정비 제외로 회계상 영업이익과 차이 있음. 택배비는 고객 결제 배송비가 아닌 택배사 지급 비용.</p></section>';
+    h += '<p class="note"><b>물류비</b>: ' + (function () { var CS = C.courierSpan(DATA); return (CS ? '택배 송장 실제 운임 (집화일 ' + dot(CS.from) + ' ~ ' + dot(CS.to) + ', 톰토미 송장만). 고객 배송분은 같은 기간 네이버, 카카오, 기타몰 주문 건수 비율로 나누고, 쿠팡 입고 송장은 쿠팡로켓으로. 그 밖의 기간은 ' + (A.ship > 0 ? '주문 1건당 ' + n0(A.ship) + '원 가정' : '물류비 미반영 (건당 택배비 미입력)') : (A.ship > 0 ? '주문 1건당 택배비 ' + n0(A.ship) + '원(가정) × 주문 건수' : '미반영. 데이터 관리에 택배 송장별 엑셀 업로드 또는 기준값 설정에 건당 택배비 입력')) + (A.shipOn ? '. 고객 결제 배송비(이 기간 네이버 ' + n0(A.shipRev) + '원)는 차감, 그 배송비 수수료는 플랫폼 수수료에 포함' : ''); })() + '<br>무료배송 주문은 고객 결제 배송비가 0원이라 택배비 전액이 회사 부담으로 반영. 쿠팡로켓은 직매입이라 해당 없음</p>';
+    h += '<p class="note"><b>VAT 기준</b>: 전부 VAT 제외. 네이버 순매출, 기타몰 매출, 원가, 고객 결제 배송비 ÷ 1.1. 쿠팡로켓 입고 금액은 공급가액(원래 VAT 제외), 반출(회송)은 차감. 광고비는 매체 보고서 금액 그대로(VAT 제외로 봄). 택배 운임은 송장 금액 그대로(VAT 제외로 봄). 수수료는 정산서, 주문 파일 금액 그대로</p><p class="note">영업이익 정의: 매출 - 원가 - 영업비용(광고비, 플랫폼 수수료, 물류비). 인건비, 임대료 등 고정비 제외로 회계상 영업이익과 차이 있음. 택배비는 고객 결제 배송비가 아닌 택배사 지급 비용.</p></section>';
     return h;
   }
   function viewPromo() {
@@ -3447,7 +3461,7 @@
     ['수익분석 > 수수료, 배송비 가정', [
       ['pfNaverFee', '네이버 수수료율 (결제 수수료 + 매출 연동 수수료)', '%', 0, 30, '정산서가 없는 기간에만 적용. 0이면 미반영'],
       ['pfOtherFee', '기타몰 수수료율 (카카오 선물하기 제외)', '%', 0, 50, '카카오는 주문 파일 기준 20% 고정'],
-      ['pfShip', '물류비: 주문 1건당 택배비 (택배사 지급, VAT 제외)', '원', 0, 20000, '네이버 결제 건수, 기타몰 주문 수 × 단가. 쿠팡로켓은 직매입이라 해당 없음']]],
+      ['pfShip', '물류비: 주문 1건당 택배비 (택배사 지급, VAT 제외)', '원', 0, 20000, '택배 송장 데이터가 없는 기간에만 적용 (네이버 결제 건수, 카카오, 기타몰 주문 수 × 단가). 2026.9~12 톰토미 송장 평균 약 2,700원']]],
     ['백업', [
       ['backupDays', '백업한 지 며칠이 지나면 왼쪽 아래에 경고', '일', 1, 90, '']]]
   ];

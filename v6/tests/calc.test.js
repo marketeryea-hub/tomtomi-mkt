@@ -327,6 +327,12 @@ eq('기간 버튼 180일, 365일', [C.preset('180', '2026-11-26'), C.preset('365
   C.setOpts({ pfShip: 3500, pfNaverFee: 5 });
   P = C.profit(D, '2026-02-01', '2026-02-28');
   eq('물류비 - 고객 배송비, 배송비 수수료는 수수료로', [Math.round(P.ch.naver.logi), Math.round(P.ch.naver.shipIn), Math.round(P.ch.naver.fee), Math.round(P.tot.op)], [3500, 2727, 232, 2132]);
+  C.setOpts({});
+  const Dc = C.normalize(Object.assign({}, { naver: [{ d: '2026-02-01', r: 5000, o: 1, ship: 3000, src: 'newSales' }, { d: '2026-02-02', r: 0, o: 2, src: 'newSales' }], naverProd: [{ d: '2026-02-01', prodId: 'P2', name: '단품', qty: 1, rev: 5000 }], naverOrder: [{ d: '2026-02-01', prodId: 'P2', name: '단품', opt: '', qty: 1, st: '구매확정' }], skuMap: [{ k: 'P2|(없음)', codes: [{ c: 'Z', q: 1 }], names: ['제트'] }], skuCost: [{ ver: 'v1', rows: [{ c: 'Z', cost: 1000, from: '' }] }], courier: [{ d: '2026-02-01', no: 'a', fee: 2600, cp: 0 }, { d: '2026-02-01', no: 'b', fee: 5000, cp: 1 }] }));
+  const Pc = C.profit(Dc, '2026-02-01', '2026-02-28');
+  eq('택배 송장 구간은 실제 운임, 밖은 가정(0)', [Math.round(Pc.ch.naver.logi), Math.round(Pc.ch.naver.shipIn), Pc.asm.logiActual.to, Pc.asm.shipOn], [2600, 2727, '2026-02-01', true]);
+  C.setOpts({ pfShip: 3500, pfNaverFee: 5 });
+  eq('택배 송장 밖 날짜는 건당 가정 × 주문', Math.round(C.profit(Dc, '2026-02-01', '2026-02-28').ch.naver.logi), 2600 + 2 * 3500);
   eq('정산서 밖 기간은 가정 수수료율', Math.round(C.profit(C.normalize({ naver: [{ d: '2026-02-01', r: 5000, o: 1, src: 'newSales' }], naverProd: [{ d: '2026-02-01', prodId: 'P2', name: '단품', qty: 1, rev: 5000 }], naverOrder: [{ d: '2026-02-01', prodId: 'P2', name: '단품', opt: '', qty: 1, st: '구매확정' }], skuMap: [{ k: 'P2|(없음)', codes: [{ c: 'Z', q: 1 }], names: ['제트'] }], skuCost: [{ ver: 'v1', rows: [{ c: 'Z', cost: 1000, from: '' }] }] }), '2026-02-01', '2026-02-28').ch.naver.fee), 250);
   C.setOpts({});
 }
