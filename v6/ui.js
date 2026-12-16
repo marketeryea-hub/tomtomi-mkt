@@ -2060,7 +2060,7 @@
     var codes = Object.keys(cur.rows); if (b) Object.keys(b.rows).forEach(function (c) { if (!cur.rows[c]) codes.push(c); });
     codes.sort(function (x, y) { return ((cur.rows[y] || {}).rev || 0) - ((cur.rows[x] || {}).rev || 0) || (x < y ? -1 : 1); });
     var pg = pageOf(codes, 10, 'ppage');
-    h += '<div class="row"><section class="card flush grow2" aria-label="품목별 성과"><div class="card-h pad"><h2>품목별</h2><span class="hint">' + (p.items && p.items.length ? '대상 품목 ' + p.items.length + '개' : '대상 품목을 고르지 않아 채널 전체') + '</span></div><div class="scroll"><table class="tbl wrap items"><thead><tr><th scope="col">품목코드</th><th scope="col">품목명</th><th scope="col" class="r">수량</th><th scope="col" class="r">매출</th>' + (b ? '<th scope="col" class="r">평소 매출</th><th scope="col" class="r">증분</th>' : '') + '<th scope="col" class="r">원가</th><th scope="col" class="r">매출 - 원가</th></tr></thead><tbody>';
+    h += '<div class="row"><section class="card flush grow2" aria-label="품목별 성과"><div class="card-h pad"><h2>품목별</h2><span class="hint">' + (p.items && p.items.length ? '대상 품목 ' + p.items.length + '개' : '대상 품목을 고르지 않아 채널 전체') + '</span></div><div class="scroll"><table class="tbl wrap items"><thead><tr><th scope="col">품목코드</th><th scope="col">품목명</th><th scope="col" class="r">수량</th><th scope="col" class="r">매출</th>' + (b ? '<th scope="col" class="r">평소 매출</th><th scope="col" class="r">증분</th>' : '') + '<th scope="col" class="r">원가 <small>VAT 포함</small></th><th scope="col" class="r">매출 - 원가</th></tr></thead><tbody>';
     function z0() { return { qty: 0, rev: 0, cost: 0, noCost: 0 }; }
     pg.rows.forEach(function (c) {
       var o = cur.rows[c] || z0(), bo = b ? (b.rows[c] || z0()) : null, okc = o.noCost === 0 && c !== C.NONE;
@@ -2288,6 +2288,10 @@
   function iaHist(code) { return DATA.itemInfo.by[code] || []; }
   function iaCur(code) { return C.priceAt(DATA.itemInfo, code, today()); }
   function iaCost(code) { return C.costAt(C.costIndex(DATA.costVer), code, today()); }
+  // 원가 화면 기준: VAT 제외 (2026-12-16 예영). 저장은 지금처럼 VAT 포함(× 1.1)이라 다른 계산은 그대로
+  var VATX = 1.1;
+  function costEx(v) { return v / VATX; }
+  function costIn(v) { return Math.round(v * VATX * 100) / 100; }
   function iaNum(t) { t = String(t === undefined || t === null ? '' : t).trim(); if (!t) return null; var n = parseFloat(t.replace(/[,원\s]/g, '')); return isNaN(n) ? NaN : n; }
   function iaIsSet(code, name) { return !!C.ITEM_PARTS[code] || C.isNoErp(code) || /세트|\+/.test(name); }
   function iaLoadImages() {
@@ -2310,13 +2314,13 @@
     return itemOrder().filter(function (c) { if (c === C.NONE) return false; if (!words.length) return true; var t = (c + ' ' + itemName(X, c)).toLowerCase(); return words.every(function (w) { return t.indexOf(w) >= 0; }); });
   }
   function iaFormOf(code) {
-    var cur = iaCur(code), cost = iaCost(code), f = { code: code, from: today(), cost: cost ? String(Math.round(cost)) : '', list: cur && cur.list ? String(cur.list) : '' };
+    var cur = iaCur(code), cost = iaCost(code), f = { code: code, from: today(), cost: cost ? String(Math.round(costEx(cost))) : '', list: cur && cur.list ? String(cur.list) : '' };
     iaCols().forEach(function (c) { f['p:' + c[0]] = cur && cur.prices[c[0]] ? String(cur.prices[c[0]]) : ''; });
     return f;
   }
   function iaTableHtml() {
     var X = itemModel(S.from, S.to), cols = iaCols(), list = iaList(), pg = pageOf(list, 10, 'ipage'), avg = iaAvg(), nc = 7 + cols.length, h = '';
-    h += '<div class="scroll"><table class="tbl wrap iatbl"><thead><tr><th scope="col">이미지</th><th scope="col">품목코드</th><th scope="col">품목명</th><th scope="col" class="r">원가</th><th scope="col" class="r">정가</th>';
+    h += '<div class="scroll"><table class="tbl wrap iatbl"><thead><tr><th scope="col">이미지</th><th scope="col">품목코드</th><th scope="col">품목명</th><th scope="col" class="r">원가 <small>VAT 제외</small></th><th scope="col" class="r">정가</th>';
     cols.forEach(function (c) { h += '<th scope="col" class="r">' + esc(c[1]) + '</th>'; });
     h += '<th scope="col">적용 시작일</th><th scope="col" class="r">관리</th></tr></thead><tbody>';
     if (!list.length) h += '<tr><td colspan="' + nc + '" class="none">검색 결과가 없습니다.</td></tr>';
@@ -2324,7 +2328,7 @@
       var name = itemName(X, code), cur = iaCur(code), cost = iaCost(code), img = IA.imgs[code], a = avg[code] || {};
       h += '<tr' + (IA.edit === code ? ' class="on"' : '') + '><td class="iaimg">' + (EXPORT_ALL ? (img ? '있음' : '') : img ? '<img class="ithumb" src="' + img + '" alt="' + esc(name) + '" data-big="1" tabindex="0">' : '<span class="ithumb none" aria-label="이미지 없음"></span>') + '</td>';
       h += '<th scope="row">' + codeLabel(code) + '</th><td>' + esc(name) + (iaIsSet(code, name) ? ' <span class="chtag wait">세트</span>' : '') + '</td>';
-      h += '<td class="r num">' + (cost ? n0(cost) : miss('미입력')) + '</td><td class="r num b">' + (cur && cur.list ? n0(cur.list) : '<span class="zero">-</span>') + '</td>';
+      h += '<td class="r num">' + (cost ? n0(costEx(cost)) : miss('미입력')) + '</td><td class="r num b">' + (cur && cur.list ? n0(cur.list) : '<span class="zero">-</span>') + '</td>';
       cols.forEach(function (c) {
         var v = cur && cur.prices[c[0]], sub = [];
         if (v && cost) sub.push('마진 ' + pctOf(v - cost, v));
@@ -2339,7 +2343,7 @@
         var f = IA.form;
         var inp = function (label, field, hint) { return '<label><span>' + label + '</span><input type="text" inputmode="numeric" data-ia="' + esc(field) + '" value="' + esc(f[field]) + '" placeholder="비워 두면 없음" autocomplete="off">' + (hint ? '<small>' + hint + '</small>' : '') + '</label>'; };
         h += '<tr class="iaform"><td colspan="' + nc + '"><div class="pform"><label><span>적용 시작일</span><input type="date" data-ia="from" value="' + esc(f.from) + '"><small>이 날짜부터 아래 가격을 씁니다. 이전 가격은 이력에 남습니다</small></label>';
-        h += inp('원가 (부가세 포함)', 'cost', '비워 두면 원가는 그대로') + inp('정가 (소비자가)', 'list');
+        h += inp('원가 (VAT 제외)', 'cost', '비워 두면 원가는 그대로. VAT 제외 금액 (예: 3,070)') + inp('정가 (소비자가)', 'list');
         cols.forEach(function (c) { h += inp(esc(c[1]) + ' 판매가', 'p:' + c[0]); });
         h += '<label><span>이미지</span><input type="file" accept="image/*" data-act="iaimg" data-key="' + esc(code) + '"><small>사진을 고르면 작게 줄여서 바로 저장합니다</small></label></div>';
         h += '<p class="note" id="iamsg"' + (IA.err ? '' : ' hidden') + '><b class="warn">' + esc(IA.err) + '</b></p>';
@@ -2350,7 +2354,7 @@
         h += '<tr class="iaform"><td colspan="' + nc + '"><b class="plh">가격 이력</b>';
         if (!hs.length) h += '<p class="note">아직 등록한 가격이 없습니다.</p>';
         else { h += '<table class="tbl"><thead><tr><th scope="col">적용 시작일</th><th scope="col" class="r">정가</th>' + cols.map(function (c) { return '<th scope="col" class="r">' + esc(c[1]) + '</th>'; }).join('') + '</tr></thead><tbody>'; hs.forEach(function (e, i) { h += '<tr><th scope="row">' + dot(e.from) + (i === 0 ? ' <span class="chtag on">최신</span>' : '') + '</th><td class="r num">' + (e.list ? n0(e.list) : '-') + '</td>' + cols.map(function (c) { return '<td class="r num">' + (e.prices[c[0]] ? n0(e.prices[c[0]]) : '-') + '</td>'; }).join('') + '</tr>'; }); h += '</tbody></table>'; }
-        h += '<p class="note">원가 이력: ' + (cr.length ? cr.map(function (r) { return (r.from ? dot(r.from) + '부터 ' : '처음부터 ') + n0(r.cost) + '원'; }).join(' / ') : '원가 미입력') + '</p></td></tr>';
+        h += '<p class="note">원가 이력: ' + (cr.length ? cr.map(function (r) { return (r.from ? dot(r.from) + '부터 ' : '처음부터 ') + n0(costEx(C.num(r.cost))) + '원'; }).join(' / ') + ' (VAT 제외)' : '원가 미입력') + '</p></td></tr>';
       }
     });
     return h + '</tbody></table>' + pagerHtml(pg, true) + '</div>';
@@ -2367,10 +2371,10 @@
     h += '<span class="mallnew"><input type="text" id="iamall" placeholder="몰 이름 (예: 11번가)" autocomplete="off" maxlength="20"><button type="button" class="chip" data-act="iamalladd">몰 추가</button></span></div></div>';
     if (IA.msg) h += '<p class="note"><b>' + esc(IA.msg) + '</b></p>';
     if (IA.err && !IA.edit) h += '<p class="note"><b class="warn">' + esc(IA.err) + '</b></p>';
-    h += '<p class="note">판매가 아래의 작은 글씨: 마진 = (판매가 - 원가) ÷ 판매가, 실제 = 최근 90일 실제 평균 판매가(매출 ÷ 수량). 이미지에 마우스를 올리면 크게 보입니다. 몰을 빼도 그 몰의 가격 기록은 지워지지 않습니다.</p></section>';
+    h += '<p class="note">판매가 아래의 작은 글씨: 마진 = (판매가 - 원가) ÷ 판매가 (둘 다 VAT 포함으로 계산), 실제 = 최근 90일 실제 평균 판매가(매출 ÷ 수량). 이미지에 마우스를 올리면 크게 보입니다. 몰을 빼도 그 몰의 가격 기록은 지워지지 않습니다.</p></section>';
     if (IA.plan) {
       var P = IA.plan;
-      h += '<section class="card" aria-label="엑셀 올리기 확인"><div class="card-h"><h2>엑셀 올리기 확인</h2><span class="hint">' + esc(P.name) + '</span></div><div class="plan"><p><b>가격이 바뀌는 품목 ' + P.price.length + '개</b>, 원가가 바뀌는 품목 ' + P.cost.length + '개, 그대로 ' + P.same + '개' + (P.unknown.length ? ', 모르는 품목코드 ' + P.unknown.length + '개 (건너뜀): ' + esc(P.unknown.slice(0, 6).join(', ')) : '') + '</p>';
+      h += '<section class="card" aria-label="엑셀 올리기 확인"><div class="card-h"><h2>엑셀 올리기 확인</h2><span class="hint">' + esc(P.name) + '</span></div><div class="plan"><p><b>가격이 바뀌는 품목 ' + P.price.length + '개</b>, 원가가 바뀌는 품목 ' + P.cost.length + '개 (' + (P.costIncl ? '원가 칸을 VAT 포함으로 읽음' : '원가 칸을 VAT 제외로 읽음') + '), 그대로 ' + P.same + '개' + (P.unknown.length ? ', 모르는 품목코드 ' + P.unknown.length + '개 (건너뜀): ' + esc(P.unknown.slice(0, 6).join(', ')) : '') + '</p>';
       if (P.bad.length) h += '<p><b class="warn">숫자가 아니라서 건너뛴 칸: ' + esc(P.bad.slice(0, 6).join(', ')) + (P.bad.length > 6 ? ' 외 ' + (P.bad.length - 6) + '개' : '') + '</b></p>';
       if (P.newMalls.length) h += '<p>양식에 새 몰 칸이 있습니다: ' + esc(P.newMalls.join(', ')) + ' → 판매 몰에 추가합니다.</p>';
       h += '<p class="zero">빈칸은 "그대로 둔다"는 뜻입니다. 이전 가격은 이력에 남습니다.</p></div><div class="plan-f"><span></span><button type="button" class="chip" data-act="iaplanno">취소</button><button type="button" class="btn" data-act="iaplansave"' + (IA.saving || !(P.price.length + P.cost.length + P.newMalls.length) ? ' disabled' : '') + '>' + (IA.saving ? '저장 중…' : '저장') + '</button></div></section>';
@@ -2398,6 +2402,7 @@
     v = iaNum(f.list); if (v !== null && !(v >= 0)) wrong = true; entry.list = v === null ? (cur && cur.list ? 0 : null) : v;
     iaCols().forEach(function (c) { var x = iaNum(f['p:' + c[0]]); if (x !== null && !(x >= 0)) wrong = true; entry.prices[c[0]] = x === null ? (cur && cur.prices[c[0]] ? 0 : null) : x; });
     var cost = iaNum(f.cost); if (cost !== null && !(cost > 0)) wrong = true;
+    if (cost !== null && cost > 0) cost = costIn(cost); // 입력은 VAT 제외, 저장은 VAT 포함
     if (wrong) return bad('가격과 원가는 0 이상의 숫자로 적어 주세요.');
     var mg = C.priceMerge(iaHist(f.code), entry), rows = mg.changed ? [iaInfoRow(f.code, mg.hist)] : [], oc = iaCost(f.code);
     var costRows = cost !== null && Math.round(cost) !== Math.round(oc || 0) ? [iaCostRow(f.code, cost, f.from)] : [];
@@ -2432,11 +2437,11 @@
     };
     rd.readAsDataURL(file);
   }
-  var IA_HEAD = ['품목코드', '품목명', '원가(부가세 포함)', '정가'];
+  var IA_HEAD = ['품목코드', '품목명', '원가(VAT 제외)', '정가'];
   function iaTemplate() {
     loadXlsx().then(function () {
       var X = root.XLSX, M = itemModel(S.from, S.to), cols = iaCols(), rows = [IA_HEAD.concat(cols.map(function (c) { return c[1]; })).concat(['적용 시작일'])];
-      itemOrder().forEach(function (code) { if (code === C.NONE) return; var cur = iaCur(code), cost = iaCost(code); rows.push([code, itemName(M, code), cost ? Math.round(cost) : '', cur && cur.list ? cur.list : ''].concat(cols.map(function (c) { return cur && cur.prices[c[0]] ? cur.prices[c[0]] : ''; })).concat([''])); });
+      itemOrder().forEach(function (code) { if (code === C.NONE) return; var cur = iaCur(code), cost = iaCost(code); rows.push([code, itemName(M, code), cost ? Math.round(costEx(cost)) : '', cur && cur.list ? cur.list : ''].concat(cols.map(function (c) { return cur && cur.prices[c[0]] ? cur.prices[c[0]] : ''; })).concat([''])); });
       var ws = X.utils.aoa_to_sheet(rows); ws['!cols'] = [{ wch: 14 }, { wch: 44 }, { wch: 16 }, { wch: 10 }].concat(cols.map(function () { return { wch: 12 }; })).concat([{ wch: 14 }]);
       var guide = X.utils.aoa_to_sheet([['쓰는 법'], ['1. 바꿀 칸만 고치세요. 빈칸은 "그대로 둔다"는 뜻입니다.'], ['2. 적용 시작일은 2026-11-17 형식으로 적습니다. 비워 두면 올리는 날짜가 됩니다.'], ['3. 이전 가격은 지워지지 않고 이력에 남습니다.'], ['4. 맨 오른쪽 "적용 시작일" 칸 앞에 새 칸을 만들고 첫 줄에 몰 이름을 적으면 그 몰이 추가됩니다.'], ['5. 품목코드와 품목명은 고쳐도 반영되지 않습니다.']]); guide['!cols'] = [{ wch: 90 }];
       var wb = X.utils.book_new(); X.utils.book_append_sheet(wb, ws, '상품'); X.utils.book_append_sheet(wb, guide, '쓰는 법');
@@ -2452,14 +2457,14 @@
       var hd = (rows[0] || []).map(function (v) { return String(v || '').trim(); }), ci = hd.indexOf('품목코드');
       if (ci < 0) throw new Error('첫 줄에 "품목코드" 칸이 없습니다. [엑셀 양식 받기]로 받은 파일을 써 주세요.');
       var known = {}; itemOrder().forEach(function (c) { known[c] = 1; });
-      var map = {}, newMalls = [], skip = { '품목코드': 1, '품목명': 1 };
+      var map = {}, newMalls = [], skip = { '품목코드': 1, '품목명': 1 }, costIncl = false; // 원가 칸 제목에 '포함'이 있으면 예전 양식(VAT 포함), 아니면 VAT 제외
       hd.forEach(function (name, i) {
         if (!name || skip[name]) return;
-        if (name.indexOf('원가') === 0) map[i] = 'cost'; else if (name.indexOf('정가') === 0) map[i] = 'list'; else if (name.indexOf('적용') === 0) map[i] = 'from';
+        if (name.indexOf('원가') === 0) { map[i] = 'cost'; costIncl = /포함/.test(name); } else if (name.indexOf('정가') === 0) map[i] = 'list'; else if (name.indexOf('적용') === 0) map[i] = 'from';
         else if (name === '네이버') map[i] = 'p:naver'; else if (name.indexOf('쿠팡') === 0) map[i] = 'p:coupang';
         else { map[i] = 'p:' + name; if (DATA.itemInfo.malls.indexOf(name) < 0 && newMalls.indexOf(name) < 0) newMalls.push(name); }
       });
-      var P = { name: file.name.normalize('NFC'), price: [], cost: [], same: 0, unknown: [], bad: [], newMalls: newMalls };
+      var P = { name: file.name.normalize('NFC'), price: [], cost: [], same: 0, unknown: [], bad: [], newMalls: newMalls, costIncl: costIncl };
       rows.slice(1).forEach(function (r) {
         var code = String(r[ci] || '').trim(); if (!code) return;
         if (!known[code]) { P.unknown.push(code); return; }
@@ -2469,7 +2474,7 @@
           if (k === 'from') { var d = iaXlsDate(raw); if (d) entry.from = d; else if (String(raw).trim()) P.bad.push(code + ' 적용 시작일'); return; }
           var v = iaNum(raw); if (v === null) return;
           if (!(v >= 0)) { P.bad.push(code + ' ' + hd[i]); return; }
-          if (k === 'cost') cost = v; else if (k === 'list') entry.list = v; else entry.prices[k.slice(2)] = v;
+          if (k === 'cost') cost = v > 0 && !costIncl ? costIn(v) : v; else if (k === 'list') entry.list = v; else entry.prices[k.slice(2)] = v;
         });
         var mg = C.priceMerge(iaHist(code), entry), oc = iaCost(code), cc = cost !== null && cost > 0 && Math.round(cost) !== Math.round(oc || 0);
         if (mg.changed) P.price.push(iaInfoRow(code, mg.hist));
