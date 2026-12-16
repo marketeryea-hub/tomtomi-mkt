@@ -2087,7 +2087,7 @@
     var pos = list.filter(function (x) { return x.v > 0; }), posSum = pos.reduce(function (a, x) { return a + x.v; }, 0), tot = list.reduce(function (a, x) { return a + x.v; }, 0);
     var best = list.slice().sort(function (a, b) { return b.v - a.v; })[0];
     var R = 54, CIR = 2 * Math.PI * R, off = 0;
-    var h = '<section class="card" aria-label="플랫폼별 영업이익 기여"><div class="card-h"><h2>플랫폼별 영업이익 기여</h2><span class="hint">' + (useAdj ? '수수료, 배송비용 반영 후 영업이익 기준' : '영업이익 기준') + '</span></div>';
+    var h = '<section class="card" aria-label="플랫폼별 영업이익 기여"><div class="card-h"><h2>플랫폼별 영업이익 기여</h2><span class="hint">VAT 제외, ' + (useAdj ? '수수료, 배송비용 반영 후 영업이익 기준' : '영업이익 기준') + '</span></div>';
     if (best && best.v > 0) h += '<p class="note">기여 1위 <b>' + best.name + '</b>: 영업이익 ' + n0(best.v) + '원, 흑자 합계의 ' + Math.round(best.v / posSum * 100) + '%</p>';
     h += '<div class="pfc">';
     // 도넛
@@ -2157,7 +2157,7 @@
     else verdict = '광고비 집행 없음, 영업이익 <b>' + n0(t.op) + '원</b>';
     if (t.rev > 0 && t.ad > 0) verdict += '<br>손익분기 광고비 <b>' + n0(t.gp) + '원</b> (초과 시 영업손실)';
     if (q && q.rev > 0) verdict += '<br>비교 기간 대비 영업이익 <b class="' + (t.op - q.op >= 0 ? 'up' : 'down') + '">' + signed(t.op - q.op) + '원</b>';
-    h += '<section class="card" aria-label="수익분석"><div class="card-h"><h2>수익분석</h2><span class="hint">마케팅 활동의 영업이익 기여 판단</span></div><p class="note">' + verdict + '</p>';
+    h += '<section class="card" aria-label="수익분석"><div class="card-h"><h2>수익분석</h2><span class="hint">마케팅 활동의 영업이익 기여 판단, <b>VAT 제외 기준</b></span></div><p class="note">' + verdict + '</p>';
     if (P.exclCodes.length || P.unknown > 0) {
       var ex = t.excl;
       h += '<p class="note"><b class="warn">원가 미확인 매출 ' + n0(ex) + '원 이익 계산 제외</b><br>' + (P.exclCodes.length ? '원가 미입력 품목: ' + esc(P.exclCodes.slice(0, 8).join(', ')) + (P.exclCodes.length > 8 ? ' 외 ' + (P.exclCodes.length - 8) + '개' : '') + '<br>' : '') + (P.unknown > 0 ? '품목 미지정 매출 ' + n0(P.unknown) + '원 포함<br>' : '') + '광고비는 전액 차감, 실제보다 보수적인 값. 원가 입력: <button type="button" class="linkbtn" data-act="view" data-key="itemadmin">상품 관리</button></p>';
@@ -2184,7 +2184,7 @@
       return r + '</tr>';
     }
     function rate(a, b) { return b > 0 ? a / b : null; }
-    h += '<section class="card flush" aria-label="손익표"><div class="card-h pad"><h2>채널별 손익</h2><span class="hint">매출 → 원가 → 광고비 순차 차감</span></div><div class="scroll"><table class="tbl"><thead><tr><th scope="col">항목</th>' + cols.map(function (c) { return '<th scope="col" class="r">' + c[1] + '</th>'; }).join('') + '<th scope="col" class="r">합계</th>' + (has ? '<th scope="col" class="r">비교 기간</th>' : '') + '</tr></thead><tbody>';
+    h += '<section class="card flush" aria-label="손익표"><div class="card-h pad"><h2>채널별 손익</h2><span class="hint">VAT 제외 기준, 매출 → 원가 → 광고비 순차 차감</span></div><div class="scroll"><table class="tbl"><thead><tr><th scope="col">항목</th>' + cols.map(function (c) { return '<th scope="col" class="r">' + c[1] + '</th>'; }).join('') + '<th scope="col" class="r">합계</th>' + (has ? '<th scope="col" class="r">비교 기간</th>' : '') + '</tr></thead><tbody>';
     h += line('매출', function (o) { return o.rev; });
     h += line('(-) 원가', function (o) { return o.cost; });
     h += line('매출총이익', function (o) { return o.rev - o.cost; }, 'sum');
@@ -2224,7 +2224,7 @@
     h += '<p class="note"><b>네이버 수수료</b>: ' + (NF ? '정산서 실제 금액 (주문일 ' + dot(NF.from) + ' ~ ' + dot(NF.to) + '), 그 밖의 기간은 가정 ' + A.naverFee + '%' + (NF.to < NF.lastOrder ? '<br>' + dot(C.addDays(NF.to, 1)) + ' 이후 주문은 구매확정 전 정산 미완료 구간으로 보고 가정값 적용 (마지막 정산기준일 ' + dot(NF.lastSettle) + ' 14일 전까지만 실제)' : '') : '정산서 없음, 가정 ' + A.naverFee + '% 적용. 데이터 관리에 [정산내역 > 건별 정산내역 > 수수료 상세] 엑셀 업로드 시 실제 금액으로 대체') + '</p>';
     h += '<p class="note"><b>기타몰 수수료</b>: 카카오 선물하기 20% (주문 파일 기준), 그 밖의 몰 가정 ' + A.otherFee + '%</p>';
     h += '<p class="note"><b>순 배송비용</b>: ' + (A.shipOn ? '주문 1건당 택배비 ' + n0(A.ship) + '원 × 주문 건수 - 고객 결제 배송비 (이 기간 네이버 ' + n0(A.shipRev) + '원) + 배송비 수수료' : '택배비 가정 0원, 미반영. 기준값 설정에 주문 1건당 택배비 입력 시 반영') + '<br>무료배송 주문은 고객 결제 배송비가 0원이라 택배비 전액이 회사 부담으로 반영. 쿠팡로켓은 직매입이라 해당 없음</p>';
-    h += '<p class="note">영업이익 정의: 매출 - 원가 - 광고비. 인건비, 임대료 등 고정비 제외로 회계상 영업이익과 차이 있음. 택배비는 고객 결제 배송비가 아닌 택배사 지급 비용.</p></section>';
+    h += '<p class="note"><b>VAT 기준</b>: 전부 VAT 제외. 네이버 순매출, 기타몰 매출, 원가, 고객 결제 배송비 ÷ 1.1. 쿠팡로켓 입고 금액은 공급가액(원래 VAT 제외), 반출(회송)은 차감. 광고비는 매체 보고서 금액 그대로(VAT 제외로 봄). 수수료는 정산서, 주문 파일 금액 그대로</p><p class="note">영업이익 정의: 매출 - 원가 - 광고비. 인건비, 임대료 등 고정비 제외로 회계상 영업이익과 차이 있음. 택배비는 고객 결제 배송비가 아닌 택배사 지급 비용.</p></section>';
     return h;
   }
   function viewPromo() {
@@ -3434,7 +3434,7 @@
     ['수익분석 > 수수료, 배송비 가정', [
       ['pfNaverFee', '네이버 수수료율 (결제 수수료 + 매출 연동 수수료)', '%', 0, 30, '정산서가 없는 기간에만 적용. 0이면 미반영'],
       ['pfOtherFee', '기타몰 수수료율 (카카오 선물하기 제외)', '%', 0, 50, '카카오는 주문 파일 기준 20% 고정'],
-      ['pfShip', '주문 1건당 택배비 (우리가 내는 비용)', '원', 0, 20000, '네이버 결제 건수, 기타몰 주문 수 × 단가. 쿠팡로켓은 직매입이라 해당 없음']]],
+      ['pfShip', '주문 1건당 택배비 (우리가 내는 비용, VAT 제외)', '원', 0, 20000, '네이버 결제 건수, 기타몰 주문 수 × 단가. 쿠팡로켓은 직매입이라 해당 없음']]],
     ['백업', [
       ['backupDays', '백업한 지 며칠이 지나면 왼쪽 아래에 경고', '일', 1, 90, '']]]
   ];
