@@ -598,3 +598,14 @@ button.brand:focus-visible { outline: 2px solid var(--accent); outline-offset: 2
 .pseg.pcost { background: #D5D8DE; }
 .pseg.pad { background: #7C8494; }
 .pseg.pfee { background: #3F4551; }
+
+/* 수익분석 계산 흐름 (얇은 가로 도식) */
+.pfflow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 6px; padding: 10px 14px; margin: 0 0 16px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
+.pfstep { display: flex; flex-direction: column; justify-content: center; gap: 2px; padding: 6px 10px; border-radius: 8px; background: #F5F6F8; flex: 1 1 0; min-width: 110px; }
+.pfstep b { font-size: 12px; }
+.pfstep small { font-size: 10.5px; color: var(--sub); line-height: 1.35; }
+.pfstep.mid { flex: 0 0 auto; background: #EEF0F4; }
+.pfstep.key { flex: 0 0 auto; background: var(--accent-soft); }
+.pfstep.key b { color: var(--accent-deep); }
+.pfop { display: flex; align-items: center; font-size: 15px; font-weight: 700; color: var(--sub); padding: 0 1px; }
+.pfnote { flex-basis: 100%; margin: 2px 0 0; font-size: 11px; color: var(--sub); }

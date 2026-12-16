@@ -2147,6 +2147,21 @@
     s += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y(0) + '" y2="' + y(0) + '" stroke="var(--text)" stroke-width="1" stroke-opacity=".5"></line>';
     return s + '</svg>';
   }
+  // 계산 흐름 (얇은 가로 도식): 무엇이 어디에 들어가는지
+  function pfFlowHtml(A) {
+    function box(t, d, cls) { return '<div class="pfstep' + (cls ? ' ' + cls : '') + '"><b>' + t + '</b><small>' + d + '</small></div>'; }
+    function op(t) { return '<span class="pfop">' + t + '</span>'; }
+    var h = '<section class="pfflow" aria-label="수익분석 계산 흐름">';
+    h += box('매출', '네이버 순매출, 쿠팡 입고 금액(공급가, 반출 차감), 카카오, 기타몰');
+    h += op('−') + box('원가', '상품 관리 원가 × 판매 수량, 세트는 구성품 합');
+    h += op('=') + box('매출총이익', '', 'mid');
+    h += op('−') + box('광고비', '네이버 SA, 메타, 애드부스트, 쿠팡애즈');
+    h += op('=') + box('영업이익', '', 'key');
+    h += op('−') + box('수수료, 배송비용', (A.actual ? '네이버 정산서 실제' : '네이버 가정 ' + A.naverFee + '%') + ', 카카오 20%' + (A.shipOn ? ', 택배비 - 고객 배송비' : ', 택배비 미입력'));
+    h += op('=') + box('반영 후 영업이익', '', 'key');
+    h += '<p class="pfnote">전부 VAT 제외 금액. 원가 모르는 판매는 매출, 원가 모두 제외. 인건비, 임대료 등 고정비 미포함</p></section>';
+    return h;
+  }
   function viewProfit() {
     var cr = cmpRange(), has = !!cr && cr.to >= DATA.first, P = C.profit(DATA, S.from, S.to), Q = has ? C.profit(DATA, cr.from, cr.to) : null;
     var t = P.tot, q = Q ? Q.tot : null, A = P.asm, h = '';
@@ -2164,6 +2179,7 @@
       h += '<p class="note"><b class="warn">원가 미확인 매출 ' + n0(ex) + '원 이익 계산 제외</b><br>' + (P.exclCodes.length ? '원가 미입력 품목: ' + esc(P.exclCodes.slice(0, 8).join(', ')) + (P.exclCodes.length > 8 ? ' 외 ' + (P.exclCodes.length - 8) + '개' : '') + '<br>' : '') + (P.unknown > 0 ? '품목 미지정 매출 ' + n0(P.unknown) + '원 포함<br>' : '') + '광고비는 전액 차감, 실제보다 보수적인 값. 원가 입력: <button type="button" class="linkbtn" data-act="view" data-key="itemadmin">상품 관리</button></p>';
     }
     h += '</section>';
+    h += pfFlowHtml(A);
     // 요약 숫자
     h += '<section class="strip" aria-label="수익 요약">';
     h += cell('매출', n0(t.rev), dsub(t.rev, q ? q.rev : 0, has));
