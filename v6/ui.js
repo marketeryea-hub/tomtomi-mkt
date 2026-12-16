@@ -621,7 +621,7 @@
   function tsSort(tbl, arr, get) {
     var o = tsOf(tbl); if (!o) return arr;
     function bad(v) { return v === null || v === undefined || (typeof v === 'number' && isNaN(v)); }
-    return arr.slice().sort(function (a, b) { var x = get(a, o.k), y = get(b, o.k); if (bad(x)) return bad(y) ? 0 : 1; if (bad(y)) return -1; return o.dir === 'asc' ? x - y : y - x; });
+    return arr.slice().sort(function (a, b) { var x = get(a, o.k), y = get(b, o.k); if (bad(x) || x === '') return bad(y) || y === '' ? 0 : 1; if (bad(y) || y === '') return -1; var d = typeof x === 'string' || typeof y === 'string' ? String(x).localeCompare(String(y), 'ko', { numeric: true }) : x - y; return o.dir === 'asc' ? d : -d; });
   }
   // 캠페인 표 같은 집계(m)에서 정렬 값 꺼내기
   function tsM(m, k) { return k === 'roas' ? C.ratio(m.rev, m.cost) : k === 'ctr' ? C.ratio(m.clicks, m.imp) : m[k]; }
@@ -2321,9 +2321,21 @@
     return f;
   }
   function iaTableHtml() {
-    var X = itemModel(S.from, S.to), cols = iaCols(), list = iaList(), pg = pageOf(list, 10, 'ipage'), avg = iaAvg(), nc = 7 + cols.length, h = '';
-    h += '<div class="scroll"><table class="tbl wrap iatbl"><thead><tr><th scope="col">이미지</th><th scope="col">품목코드</th><th scope="col">품목명</th><th scope="col" class="r">원가 <small>VAT 제외</small></th><th scope="col" class="r">정가</th>';
-    cols.forEach(function (c) { h += '<th scope="col" class="r">' + esc(c[1]) + '</th>'; });
+    var X = itemModel(S.from, S.to), cols = iaCols(), list = iaList(), avg = iaAvg(), nc = 7 + cols.length, h = '';
+    // 머리글 정렬 (표 이름 ia): 누를 때마다 내림차순 → 오름차순 → 해제. 값 없는 품목은 맨 아래
+    list = tsSort('ia', list, function (code, k) {
+      if (k === 'img') return IA.imgs[code] ? 1 : 0;
+      if (k === 'code') return code;
+      if (k === 'name') return itemName(X, code);
+      if (k === 'cost') { var cs = iaCostShow(code); return cs ? cs.v : null; }
+      var cur = iaCur(code);
+      if (k === 'list') return cur && cur.list ? cur.list : null;
+      if (k.indexOf('p:') === 0) return cur && cur.prices[k.slice(2)] ? cur.prices[k.slice(2)] : null;
+      return null;
+    });
+    var pg = pageOf(list, 10, 'ipage');
+    h += '<div class="scroll"><table class="tbl wrap iatbl"><thead><tr>' + tsTh('ia', 'img', '이미지', 'l') + tsTh('ia', 'code', '품목코드', 'l') + tsTh('ia', 'name', '품목명', 'l') + tsTh('ia', 'cost', '원가 <small>VAT 제외</small>') + tsTh('ia', 'list', '정가');
+    cols.forEach(function (c) { h += tsTh('ia', 'p:' + c[0], esc(c[1])); });
     h += '<th scope="col">적용 시작일</th><th scope="col" class="r">관리</th></tr></thead><tbody>';
     if (!list.length) h += '<tr><td colspan="' + nc + '" class="none">검색 결과가 없습니다.</td></tr>';
     pg.rows.forEach(function (code) {
@@ -3717,7 +3729,7 @@
     else if (act === 'stag') { S.stag = key; S.sapage = 0; }
     else if (act === 'sselclear') S.ssel = [];
     else if (act === 'msort') { S.msort = key; S.mapage = 0; }
-    else if (act === 'tsort') { var tb = key.split('|')[0], tk = key.split('|')[1]; if (!S.ts) S.ts = {}; var cur = S.ts[tb]; S.ts[tb] = !cur || cur.k !== tk ? { k: tk, dir: 'desc' } : cur.dir === 'desc' ? { k: tk, dir: 'asc' } : null; S.page = 0; S.adpage = 0; S.mapage = 0; S.atpage = 0; S.pfpage = 0; }
+    else if (act === 'tsort') { var tb = key.split('|')[0], tk = key.split('|')[1]; if (!S.ts) S.ts = {}; var cur = S.ts[tb]; S.ts[tb] = !cur || cur.k !== tk ? { k: tk, dir: 'desc' } : cur.dir === 'desc' ? { k: tk, dir: 'asc' } : null; S.page = 0; S.adpage = 0; S.mapage = 0; S.atpage = 0; S.pfpage = 0; S.ipage = 0; }
     else if (act === 'mselclear') S.msel = [];
     else if (act === 'logall') S.logAll = !S.logAll;
     else if (act === 'kksave') { kakaoSave(); return; }
