@@ -1671,7 +1671,7 @@
               var wb = root.XLSX.read(buf, { type: 'array', cellDates: true, raw: false });
               ok = P.parseXLSX(wb, type, name);
               if (ok && type === 'coupAdProd') root.TTAdDetail.coupang(wb, DB, P.touched); // 캠페인, 광고그룹, 상품 상세도 저장
-              if (ok && type === 'metaAd') { var wbm = root.XLSX.read(buf, { type: 'array', raw: true }); if (!root.TTAdDetail.meta(wbm, DB, P.touched)) P.notes.push('광고 세트나 광고 이름 칸이 없어 하루 합계만 저장합니다. 소재별로 보려면 광고 단위로 내보낸 파일을 올려 주세요.'); }
+              if (ok && type === 'metaAd') { var wbm = root.XLSX.read(buf, { type: 'array', raw: true }), mr = root.TTAdDetail.meta(wbm, DB, P.touched); if (root.TTAdDetail.meta.kept) P.notes.push('메타 API로 소재 단위가 이미 들어온 ' + root.TTAdDetail.meta.kept + '일은 파일로 덮어쓰지 않고 그대로 둡니다 (메타는 매일 아침 자동으로 들어와서 파일을 올릴 필요 없음)'); if (!mr) P.notes.push('광고 세트나 광고 이름 칸이 없어 하루 합계만 저장합니다. 소재별로 보려면 광고 단위로 내보낸 파일을 올려 주세요.'); }
             }
           } catch (e) { ok = false; item.err = '읽는 중 오류: ' + (e && e.message); }
           item.ok = !!ok; item.notes = P.notes.slice(nb);

@@ -113,7 +113,12 @@
       if (o.adId === '-') o.adId = '';
       if (nonzero(o, ['imp', 'clicks', 'cost'])) rows.push(o);
     });
-    return rows.length ? apply(DB, 'metaAdDetail', rows, touched) : 0;
+    // 메타 API(SNS 대시보드 스크립트, src 'api')로 이미 소재 단위가 들어온 날짜는 파일로 덮어쓰지 않는다.
+    // 광고 세트 단위 파일이 소재 이름 없는 줄로 덮으면 홈 소재 미리보기에서 메타가 0개가 됨 (2026-12-16 원인)
+    var apiDays = {}; (DB.metaAdDetail || []).forEach(function (e) { if (e && e.src === 'api') apiDays[e.d] = 1; });
+    var kept = {}; rows = rows.filter(function (o) { if (apiDays[o.d]) { kept[o.d] = 1; return false; } return true; });
+    meta.kept = Object.keys(kept).length;
+    return rows.length ? apply(DB, 'metaAdDetail', rows, touched) : (meta.kept ? -1 : 0);
   }
   // 카카오톡 선물하기 주문 내역 (판매자센터 주문 내보내기 xlsx). 칸: 결제번호, 주문번호, 주문상태, 채널상품번호, 상품명, 수량, 정산기준금액, 주문일, 취소완료일, 환불완료일, 판매자상품번호
   // 송장, 배송 정보는 읽지 않는다. 같은 주문번호는 새 파일 값으로 (상태가 바뀌므로)
