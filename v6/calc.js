@@ -57,11 +57,14 @@
       var refund = num(e.refund);
       var gross = isNew ? num(e.rev_gross) : num(e.r);
       var net = isNew ? num(e.r) : num(e.r) - refund;
-      var o = nd[d] || (nd[d] = { d: d, net: 0, gross: 0, refund: 0, orders: 0, qty: 0, visits: 0 });
+      var o = nd[d] || (nd[d] = { d: d, net: 0, gross: 0, refund: 0, orders: 0, qty: 0, visits: 0, ship: 0 });
       o.net += net; o.gross += gross; o.refund += refund;
-      o.orders += num(e.o); o.qty += num(e.qty); o.visits += num(e.visits);
+      o.orders += num(e.o); o.qty += num(e.qty); o.visits += num(e.visits); o.ship += num(e.ship);
     });
     out.naver = Object.keys(nd).sort().map(function (d) { return nd[d]; });
+    // 네이버 정산 수수료 (건별 수수료 상세). d = 주문일, sd = 정산기준일, k = prod/ship, fee = 수수료(양수가 비용)
+    out.naverFee = [];
+    (raw.naverFee || []).forEach(function (e) { var d = normDate(e && e.d); if (!d) return; out.naverFee.push({ d: d, sd: normDate(e.sd) || '', k: e.k === 'ship' ? 'ship' : 'prod', fee: num(e.fee), base: num(e.base) }); });
 
     (raw.naverProd || []).forEach(function (e) {
       var d = normDate(e && (e.d || e.date)); if (!d) return;
@@ -441,7 +444,7 @@
    *  노출이 적은 소재(META_MIN_IMP 미만)는 꼬리표를 붙이지 않는다
    */
   /* 기준값 (관리 > 기준값 설정에서 바꿀 수 있음. 저장은 uiConfig 'settings', 화면이 setOpts로 넣는다) */
-  var OPT_DEFAULT = { saGood: 1.3, saMinClicks: 30, saDrop: 30, metaHog: 70, metaGood: 1.3, metaTiredDrop: 30, metaFreq: 2, metaMinImp: 1000, bulkQty: 30, mainShare: 80, planGrowth: 10, planWarn: 1.5, backupDays: 7 };
+  var OPT_DEFAULT = { saGood: 1.3, saMinClicks: 30, saDrop: 30, metaHog: 70, metaGood: 1.3, metaTiredDrop: 30, metaFreq: 2, metaMinImp: 1000, bulkQty: 30, mainShare: 80, planGrowth: 10, planWarn: 1.5, backupDays: 7, pfNaverFee: 0, pfOtherFee: 0, pfShip: 0 };
   var OPT = {};
   function setOpts(o) { OPT = {}; Object.keys(OPT_DEFAULT).forEach(function (k) { var v = o && o[k] !== undefined && o[k] !== null && o[k] !== '' ? Number(o[k]) : NaN; OPT[k] = isFinite(v) ? v : OPT_DEFAULT[k]; }); return OPT; }
   function opt() { return OPT; }
@@ -970,6 +973,89 @@
     return Object.keys(m).map(function (k) { return m[k]; }).sort(function (a, b) { return b.cost - a.cost || b.rev - a.rev; });
   }
 
+  /* ───────── 수익분석: 내 활동이 영업이익을 내는가 ─────────
+   * 영업이익(이 화면 기준) = 매출 - 원가 - 광고비. 인건비, 임대료 같은 고정비는 넣지 않는다 (회계상 영업이익과 다름)
+   *  - 네이버: 순매출(SKU 수량 비율로 품목 배분) - 원가 - 스토어 광고비(SA + 메타 + 애드부스트)
+   *  - 쿠팡로켓: 입고 금액(납품가) - 원가 - 쿠팡애즈. 직매입이라 수수료, 배송비 없음
+   *  - 기타몰: 매출 - 원가 (광고비 없음)
+   *  - 원가를 모르는 판매(원가 미입력, 품목 미지정)는 매출과 원가 모두 이익 계산에서 뺀다. 0원으로 치지 않는다 (광고비는 그대로 빼므로 보수적인 값)
+   *  - 가정(기준값 설정): 네이버 수수료율, 기타몰 수수료율(카카오는 주문 파일의 20%), 주문 1건당 택배비. 0이면 반영하지 않는다
+   *    가정 비용은 이익 계산에 넣은 매출 비율만큼만 뺀다
+   */
+  // 정산서가 덮는 주문일 구간. 최근 주문은 구매확정 전이라 정산이 덜 들어와 있으므로 마지막 정산기준일 14일 전까지만 실제로 본다
+  var FEE_LAG = 14;
+  function feeSpan(data) {
+    var f = '', l = '', sl = '';
+    (data.naverFee || []).forEach(function (e) { if (!f || e.d < f) f = e.d; if (e.d > l) l = e.d; if (e.sd > sl) sl = e.sd; });
+    if (!f) return null;
+    var end = sl ? addDays(sl, -FEE_LAG) : l; if (end > l) end = l;
+    return end < f ? null : { from: f, to: end, lastOrder: l, lastSettle: sl };
+  }
+  function profit(data, from, to) {
+    var X = items(data, from, to), S = summary(data, from, to), O = OPT;
+    function zc() { return { rev: 0, cost: 0, excl: 0, revAll: 0, ad: 0 }; }
+    var ch = { naver: zc(), coupang: zc(), other: zc() }, rows = [], exclCodes = {};
+    Object.keys(X.rows).forEach(function (code) {
+      var r = X.rows[code], it = { code: code, rev: 0, cost: 0, excl: 0, revAll: 0, ch: {} };
+      ['naver', 'coupang', 'other'].forEach(function (c) {
+        var x = r.ch[c]; if (!x.n && !x.rev) return;
+        var inRev = code === NONE || !(x.qty > 0) ? 0 : x.rev * (x.qty - x.noCost) / x.qty;
+        var ex = x.rev - inRev;
+        ch[c].rev += inRev; ch[c].cost += x.cost; ch[c].excl += ex; ch[c].revAll += x.rev;
+        it.rev += inRev; it.cost += x.cost; it.excl += ex; it.revAll += x.rev; if (x.rev || x.qty) it.ch[c] = 1;
+        if (ex > 0.5 && code !== NONE) exclCodes[code] = 1;
+      });
+      if (code !== NONE && (it.revAll || it.cost)) rows.push(it);
+    });
+    ch.naver.ad = S.adStore; ch.coupang.ad = S.coupAdCost;
+    // 품목에 직접 연결되는 광고비 (네이버 SA 소재, 쿠팡애즈 상품). 나머지는 공통 광고비
+    var linked = 0, adm = {};
+    adItemList(data, from, to, 'all').forEach(function (a) { adm[a.key] = a.cost; });
+    // 광고만 쓰고 안 팔린 품목도 보이게
+    var have = {}; rows.forEach(function (it) { have[it.code] = 1; });
+    Object.keys(adm).forEach(function (k) { if (!have[k] && X.master[k] && adm[k] > 0) rows.push({ code: k, rev: 0, cost: 0, excl: 0, revAll: 0, ch: {} }); });
+    rows.forEach(function (it) { it.ad = adm[it.code] || 0; linked += it.ad; it.gp = it.rev - it.cost; it.op = it.gp - it.ad; it.noCost = it.excl > 0.5; });
+    // 가정 비용
+    var kk = { rev: 0, fee: 0, ord: {} }, otherOrd = 0;
+    (data.kakao || []).forEach(function (e) { if (!e.ok || !inRange(e.d, from, to)) return; kk.rev += e.amt; kk.fee += e.fee; kk.ord[e.ord] = 1; });
+    data.other.forEach(function (e) { if (inRange(e.d, from, to) && e.src !== 'kakao') otherOrd++; });
+    var kkOrd = Object.keys(kk.ord).length;
+    function share(c) { return ch[c].revAll > 0 ? ch[c].rev / ch[c].revAll : 0; }
+    // 네이버 실제 수수료: 정산 데이터가 있는 주문일 구간(첫 주문일 ~ 마지막 정산기준일 14일 전)은 정산서 금액, 나머지는 가정 수수료율
+    var NF = feeSpan(data), aFrom = NF ? (NF.from > from ? NF.from : from) : '', aTo = NF ? (NF.to < to ? NF.to : to) : '', hasA = !!NF && aFrom <= aTo;
+    var fa = { prod: 0, ship: 0 }, netOut = 0, shipRev = 0, shipRevOut = 0, netAll = 0;
+    if (hasA) data.naverFee.forEach(function (e) { if (inRange(e.d, aFrom, aTo)) fa[e.k] += e.fee; });
+    data.naver.forEach(function (e) { if (!inRange(e.d, from, to)) return; var inA = hasA && inRange(e.d, aFrom, aTo); netAll += e.net; shipRev += e.ship; if (!inA) { netOut += e.net; shipRevOut += e.ship; } });
+    var actualShare = netAll > 0 ? (netAll - netOut) / netAll : 0;
+    var asm = { on: O.pfNaverFee > 0 || O.pfOtherFee > 0 || O.pfShip > 0 || hasA || kk.fee > 0, naverFee: O.pfNaverFee, otherFee: O.pfOtherFee, ship: O.pfShip, actual: hasA ? { from: aFrom, to: aTo, share: actualShare, span: NF } : null, shipOn: O.pfShip > 0 };
+    var fee = {
+      naver: (fa.prod + netOut * O.pfNaverFee / 100) * share('naver'),
+      coupang: 0,
+      other: (kk.fee + Math.max(0, ch.other.revAll - kk.rev) * O.pfOtherFee / 100) * share('other')
+    };
+    var orders = { naver: S.naverOrders, coupang: 0, other: kkOrd + otherOrd };
+    // 순 배송비용 = 택배비(가정 × 주문 건수) - 고객 결제 배송비 + 배송비 수수료. 무료배송 주문은 택배비 전액이 우리 부담으로 잡힌다
+    // 택배비 가정이 0이면 계산하지 않는다 (고객 배송비만 남아 이익이 부풀려지므로)
+    var shipNaver = O.pfShip > 0 ? (orders.naver * O.pfShip - shipRev + fa.ship + shipRevOut * O.pfNaverFee / 100) * share('naver') : 0;
+    var ship = { naver: shipNaver, coupang: 0, other: orders.other * O.pfShip * share('other') };
+    asm.shipRev = shipRev;
+    var tot = zc(); tot.fee = 0; tot.ship = 0;
+    ['naver', 'coupang', 'other'].forEach(function (c) {
+      var o = ch[c]; o.gp = o.rev - o.cost; o.op = o.gp - o.ad; o.fee = fee[c]; o.ship = ship[c]; o.op2 = o.op - o.fee - o.ship; o.orders = orders[c];
+      tot.rev += o.rev; tot.cost += o.cost; tot.excl += o.excl; tot.revAll += o.revAll; tot.ad += o.ad; tot.fee += o.fee; tot.ship += o.ship;
+    });
+    tot.gp = tot.rev - tot.cost; tot.op = tot.gp - tot.ad; tot.op2 = tot.op - tot.fee - tot.ship;
+    tot.roi = tot.ad > 0 ? tot.op / tot.ad : null; tot.roi2 = tot.ad > 0 ? tot.op2 / tot.ad : null;
+    tot.opRate = tot.rev > 0 ? tot.op / tot.rev : null; tot.opRate2 = tot.rev > 0 ? tot.op2 / tot.rev : null;
+    tot.gpRate = tot.rev > 0 ? tot.gp / tot.rev : null; tot.adRate = tot.rev > 0 ? tot.ad / tot.rev : null;
+    rows.sort(function (a, b) { return b.op - a.op || b.revAll - a.revAll; });
+    return { ch: ch, tot: tot, rows: rows, linkedAd: linked, commonAd: tot.ad - linked, exclCodes: Object.keys(exclCodes), unknown: X.rows[NONE] ? (X.rows[NONE].ch.naver.rev + X.rows[NONE].ch.coupang.rev + X.rows[NONE].ch.other.rev) : 0, asm: asm };
+  }
+  function profitUnit(from, to) { var n = dayDiff(from, to) + 1; return n <= 14 ? 'day' : n <= 120 ? 'week' : 'month'; }
+  function profitTrend(data, from, to, unit) {
+    return trendBuckets(from, to, unit).map(function (b) { var P = profit(data, b.from, b.to); return { from: b.from, to: b.to, key: b.key, op: P.tot.op, op2: P.tot.op2, rev: P.tot.rev, ad: P.tot.ad, rate: P.tot.opRate }; });
+  }
+
   /* ───────── 프로모션 (기획전, 할인, 쿠폰, 사은품 등) ─────────
    * 증분 매출 = 프로모션 기간 매출 - 기준선 기간 매출 (기준선: 바로 앞 같은 길이 / 작년 같은 기간 / 직접 지정)
    * ROI = (증분 매출 - 증분 원가 - 증분 네이버 수수료 - 프로모션 비용) ÷ 프로모션 비용
@@ -1471,7 +1557,7 @@
     backupRows: backupRows, restoreDiff: restoreDiff, canonJson: canonJson,
     skuMapParse: skuMapParse, skuMapMerge: skuMapMerge, skuUnmappedList: skuUnmappedList, skuMapStats: skuMapStats, skuCodeText: skuCodeText,
     skuAggregate: skuAggregate, skuUnmapped: skuUnmapped, skuParseOpt: skuParseOpt, orderCheck: orderCheck,
-    costPick: costPick, costIndex: costIndex, costAt: costAt, costMerge: costMerge, products: products, productSeries: productSeries, items: items, itemOrder: itemOrder, adTree: adTree, adPathSeries: adPathSeries, adItemDaily: adItemDaily, adItemList: adItemList, adCreatives: adCreatives, saCreativeStats: saCreativeStats, saCreativeDaily: saCreativeDaily, coupAdCode: coupAdCode, AD_OTHER: AD_OTHER, trafficDaily: trafficDaily, trafficBucket: trafficBucket, trafficTotal: trafficTotal, trafficPaths: trafficPaths, trafficItems: trafficItems, trafficOrder: trafficOrder, pageCodes: pageCodes, queryTop: queryTop, custDemo: custDemo, itemSeries: itemSeries, itemMaster: itemMaster, NONE: NONE, COUP_MAP: COUP_MAP,
+    costPick: costPick, costIndex: costIndex, costAt: costAt, costMerge: costMerge, products: products, productSeries: productSeries, items: items, itemOrder: itemOrder, adTree: adTree, adPathSeries: adPathSeries, adItemDaily: adItemDaily, adItemList: adItemList, adCreatives: adCreatives, saCreativeStats: saCreativeStats, saCreativeDaily: saCreativeDaily, coupAdCode: coupAdCode, AD_OTHER: AD_OTHER, trafficDaily: trafficDaily, trafficBucket: trafficBucket, trafficTotal: trafficTotal, trafficPaths: trafficPaths, trafficItems: trafficItems, profit: profit, feeSpan: feeSpan, profitUnit: profitUnit, profitTrend: profitTrend, trafficOrder: trafficOrder, pageCodes: pageCodes, queryTop: queryTop, custDemo: custDemo, itemSeries: itemSeries, itemMaster: itemMaster, NONE: NONE, COUP_MAP: COUP_MAP,
     supplyList: supplyList, otherSaleList: otherSaleList, supplyBoxes: supplyBoxes,
     itemInfo: itemInfo, priceAt: priceAt, priceMerge: priceMerge, ITEM_PARTS: ITEM_PARTS, kakaoOrders: kakaoOrders, kakaoMapOf: kakaoMapOf, KAKAO_MAP: KAKAO_MAP, isNoErp: isNoErp,
     itemTrend: itemTrend, itemOther: itemOther, itemDays: itemDays, trendBuckets: trendBuckets,

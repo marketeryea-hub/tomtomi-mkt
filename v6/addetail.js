@@ -132,6 +132,31 @@
     });
     return out;
   }
+  // 네이버 스마트스토어 정산내역 > 건별 정산내역 > 수수료 상세 (xlsx)
+  // 칸: 주문번호, 상품주문번호, 구분(상품주문/배송비), 구매자명, 정산기준일, 정산상태, 수수료 기준금액, 수수료 구분, 결제수단, 매출연동수수료 상세, 수수료금액
+  // 구매자명, 상품명은 읽지 않는다. 날짜(d)는 주문일 = 주문번호 앞 8자리(YYYYMMDD), 안 맞으면 정산기준일
+  // 같은 (상품주문번호, 구분, 수수료 구분, 결제수단/유입 상세)는 새 파일 값으로
+  function naverFee(wb) {
+    var X = root.XLSX, ws = wb.Sheets[wb.SheetNames[0]], all = X.utils.sheet_to_json(ws, { header: 1, raw: false, defval: '' });
+    var hi = -1, h;
+    for (h = 0; h < Math.min(all.length, 6); h++) { var cs = all[h].map(function (v) { return String(v || '').trim(); }); if (cs.indexOf('수수료 구분') >= 0 && cs.indexOf('수수료금액') >= 0 && cs.indexOf('상품주문번호') >= 0) { hi = h; break; } }
+    if (hi < 0) return null;
+    var hdr = all[hi].map(function (v) { return String(v || '').trim(); });
+    function at(n) { return hdr.indexOf(n); }
+    var c = { ord: at('주문번호'), po: at('상품주문번호'), kind: at('구분'), sd: at('정산기준일'), st: at('정산상태'), base: at('수수료 기준금액'), type: at('수수료 구분'), pay: at('결제수단'), path: at('매출연동수수료 상세'), fee: at('수수료금액') };
+    var out = [];
+    all.slice(hi + 1).forEach(function (r) {
+      function s(i) { return i >= 0 ? String(r[i] === undefined ? '' : r[i]).trim() : ''; }
+      var po = s(c.po); if (!po) return;
+      var ord = s(c.ord), sd = day(s(c.sd)), m = ord.match(/^(20\d{2})(\d{2})(\d{2})/), d = null;
+      if (m && +m[2] >= 1 && +m[2] <= 12 && +m[3] >= 1 && +m[3] <= 31) d = m[1] + '-' + m[2] + '-' + m[3];
+      if (!d) d = sd; if (!d) return;
+      var t = s(c.type);
+      out.push({ d: d, sd: sd || '', po: po, k: /배송/.test(s(c.kind)) ? 'ship' : 'prod', t: /Npay|결제/.test(t) ? 'pay' : /유입|연동/.test(t) ? 'inflow' : t, pay: s(c.pay), path: s(c.path), st: s(c.st), base: num(r[c.base]), fee: -num(r[c.fee]) });
+    });
+    return out;
+  }
+  function feeKey(e) { return e.po + '|' + e.k + '|' + e.t + '|' + (e.pay || '') + '|' + (e.path || ''); }
   // 네이버 광고 관리 화면의 소재 목록 다운로드(xlsx): '소재' 칸 끝에 스마트스토어 주소, 쇼핑상품 ID, 몰상품 ID가 붙어 있다
   function creatives(wb) {
     var X = root.XLSX, ws = wb.Sheets[wb.SheetNames[0]];
@@ -152,7 +177,7 @@
     var lines = String(text || '').replace(/^\uFEFF/, '').split(/\r?\n/).slice(0, 5);
     return lines.some(function (l) { return /캠페인/.test(l) && (/광고그룹/.test(l) || /소재/.test(l)); });
   }
-  var api = { naver: naver, coupang: coupang, meta: meta, kakao: kakao, creatives: creatives, isDetailCsv: isDetailCsv, _day: day, _num: num };
+  var api = { naver: naver, coupang: coupang, meta: meta, kakao: kakao, naverFee: naverFee, feeKey: feeKey, creatives: creatives, isDetailCsv: isDetailCsv, _day: day, _num: num };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.TTAdDetail = api;
 })(typeof window !== 'undefined' ? window : globalThis);
