@@ -17,7 +17,7 @@ const raw = {
   coupStock: [
     { d: '2026-01-01', div: '발주', a: '1,000', qty: 1 },
     { d: '2026-01-02', type: '발주', a: 2000, qty: 2 },   // 옛 이전분: div 대신 type
-    { d: '2026-01-02', div: '반출', a: 500 }               // 발주가 아니면 제외
+    { d: '2026-01-02', div: '반출', a: 500 }               // 반출은 차감 (실제 정산에서 빠짐)
   ],
   other: [{ d: '2026-1-2', a: 300, m: '이베이' }],          // 0이 빠진 날짜
   naverAd: [
@@ -46,9 +46,9 @@ const s = C.summary(D, '2026-01-01', '2026-01-02');
 
 eq('네이버 순매출(옛 양식은 환불 차감)', s.naverNet, 7000 + 5000 + 8000);
 eq('네이버 총액', s.naverGross, 10000 + 5000 + 9000);
-eq('쿠팡 입고(type도 인정, 반출 제외)', s.coupang, 3000);
+eq('쿠팡 입고(type도 인정, 반출은 차감)', s.coupang, 2500);
 eq('기타마켓(날짜 정리)', s.other, 300);
-eq('실매출 합계', s.total, 20000 + 3000 + 300);
+eq('실매출 합계', s.total, 20000 + 2500 + 300);
 eq('SA 이중 집계 방지', s.adSa, 150);
 eq('스토어 광고비', s.adStore, 150 + 40 + 10);
 eq('스토어 ROAS', s.storeRoas, 20000 / 200);
@@ -322,11 +322,11 @@ eq('기간 버튼 180일, 365일', [C.preset('180', '2026-11-26'), C.preset('365
   });
   C.setOpts({});
   let P = C.profit(D, '2026-02-01', '2026-02-28');
-  eq('영업이익 = 매출 - 원가 - 광고비', [P.tot.rev, P.tot.cost, P.tot.gp, P.tot.ad, P.tot.op], [5000, 1000, 4000, 500, 3500]);
+  eq('영업이익 = 매출 - 원가 - 광고비 (VAT 제외: 네이버 매출, 원가 ÷ 1.1)', [P.tot.rev, P.tot.cost, P.tot.gp, P.tot.ad, P.tot.op].map(Math.round), [4545, 909, 3636, 500, 3136]);
   eq('정산서 구간이면 실제 수수료, 택배비 가정 0이면 배송비용 없음', [Math.round(P.ch.naver.fee), P.ch.naver.ship, P.asm.actual.share], [150, 0, 1]);
   C.setOpts({ pfShip: 3500, pfNaverFee: 5 });
   P = C.profit(D, '2026-02-01', '2026-02-28');
-  eq('순 배송비용 = 택배비 × 건수 - 고객 배송비 + 배송비 수수료', [Math.round(P.ch.naver.ship), Math.round(P.tot.op2)], [582, 2768]);
+  eq('순 배송비용 = 택배비 × 건수 - 고객 배송비 + 배송비 수수료', [Math.round(P.ch.naver.ship), Math.round(P.tot.op2)], [855, 2132]);
   eq('정산서 밖 기간은 가정 수수료율', Math.round(C.profit(C.normalize({ naver: [{ d: '2026-02-01', r: 5000, o: 1, src: 'newSales' }], naverProd: [{ d: '2026-02-01', prodId: 'P2', name: '단품', qty: 1, rev: 5000 }], naverOrder: [{ d: '2026-02-01', prodId: 'P2', name: '단품', opt: '', qty: 1, st: '구매확정' }], skuMap: [{ k: 'P2|(없음)', codes: [{ c: 'Z', q: 1 }], names: ['제트'] }], skuCost: [{ ver: 'v1', rows: [{ c: 'Z', cost: 1000, from: '' }] }] }), '2026-02-01', '2026-02-28').ch.naver.fee), 250);
   C.setOpts({});
 }
