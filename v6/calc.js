@@ -62,6 +62,9 @@
       o.orders += num(e.o); o.qty += num(e.qty); o.visits += num(e.visits); o.ship += num(e.ship);
     });
     out.naver = Object.keys(nd).sort().map(function (d) { return nd[d]; });
+    // 택배 송장별 운임 (톰토미 송장만 저장됨). cp = 쿠팡 입고
+    out.courier = [];
+    (raw.courier || []).forEach(function (e) { var d = normDate(e && e.d); if (!d) return; out.courier.push({ d: d, fee: num(e.fee), cp: e.cp ? 1 : 0 }); });
     // 네이버 정산 수수료 (건별 수수료 상세). d = 주문일, sd = 정산기준일, k = prod/ship, fee = 수수료(양수가 비용)
     out.naverFee = [];
     (raw.naverFee || []).forEach(function (e) { var d = normDate(e && e.d); if (!d) return; out.naverFee.push({ d: d, sd: normDate(e.sd) || '', k: e.k === 'ship' ? 'ship' : 'prod', fee: num(e.fee), base: num(e.base) }); });
@@ -993,6 +996,11 @@
     var end = sl ? addDays(sl, -FEE_LAG) : l; if (end > l) end = l;
     return end < f ? null : { from: f, to: end, lastOrder: l, lastSettle: sl };
   }
+  function courierSpan(data) {
+    var f = '', l = '';
+    (data.courier || []).forEach(function (e) { if (!f || e.d < f) f = e.d; if (e.d > l) l = e.d; });
+    return f ? { from: f, to: l } : null;
+  }
   var PF_KEYS = ['naver', 'coupang', 'kakao', 'other'];
   function profit(data, from, to) {
     var X = items(data, from, to), S = summary(data, from, to), O = OPT;
@@ -1056,14 +1064,37 @@
       other: feeG.other
     };
     var orders = { naver: S.naverOrders, coupang: 0, kakao: kkOrd, other: otherOrd };
-    // 물류비 = 주문 1건당 택배비(가정) × 주문 건수. 고객 결제 배송비(네이버)는 물류비를 줄이는 수입, 그 배송비에 붙은 수수료는 수수료에 넣는다
-    // 무료배송 주문은 고객 배송비가 0이라 택배비 전액이 회사 부담. 택배비 가정이 0이면 고객 배송비, 배송비 수수료도 넣지 않는다 (이익 부풀림 방지)
-    var shipOn = O.pfShip > 0;
-    var logi = { naver: orders.naver * O.pfShip * share('naver'), coupang: 0, kakao: orders.kakao * O.pfShip * share('kakao'), other: orders.other * O.pfShip * share('other') };
-    var shipIn = { naver: shipOn ? shipRev * VR.naver * share('naver') : 0, coupang: 0, kakao: 0, other: 0 };
-    if (shipOn) { var sfA = fa.ship * share('naver'), sfG = shipRevOut * O.pfNaverFee / 100 * share('naver'); fee.naver += sfA + sfG; feeA.naver += sfA; feeG.naver += sfG; }
+    // 물류비: 택배 송장 데이터가 있는 구간(첫 집화일 ~ 마지막 집화일)은 실제 운임. 고객 배송분은 그 구간 주문 건수 비율로 네이버, 카카오, 기타몰에 나누고, 쿠팡 입고 송장은 쿠팡로켓으로
+    // 그 밖의 구간은 주문 1건당 택배비(가정) × 주문 건수. 고객 결제 배송비(네이버)는 물류비를 줄이는 수입, 그 배송비 수수료는 수수료로
+    // 무료배송 주문은 고객 배송비가 0이라 택배비 전액이 회사 부담. 물류비를 하나도 안 잡는 구간은 고객 배송비, 배송비 수수료도 넣지 않는다 (이익 부풀림 방지)
+    var CS = courierSpan(data), cFrom = CS ? (CS.from > from ? CS.from : from) : '', cTo = CS ? (CS.to < to ? CS.to : to) : '', hasC = !!CS && cFrom <= cTo;
+    function inC(d) { return hasC && inRange(d, cFrom, cTo); }
+    var oIn = { naver: 0, kakao: 0, other: 0 }, oOut = { naver: 0, kakao: 0, other: 0 }, cjB2C = 0, cjCp = 0;
+    data.naver.forEach(function (e) { if (inRange(e.d, from, to)) (inC(e.d) ? oIn : oOut).naver += e.orders; });
+    var kd = {}; (data.kakao || []).forEach(function (e) { if (e.ok && inRange(e.d, from, to) && !kd[e.ord]) { kd[e.ord] = 1; (inC(e.d) ? oIn : oOut).kakao++; } });
+    data.other.forEach(function (e) { if (inRange(e.d, from, to) && !/카카오/.test(e.market || '')) (inC(e.d) ? oIn : oOut).other++; });
+    if (hasC) data.courier.forEach(function (e) { if (!inRange(e.d, cFrom, cTo)) return; if (e.cp) cjCp += e.fee; else cjB2C += e.fee; });
+    var oInSum = oIn.naver + oIn.kakao + oIn.other;
+    function cjPart(c) { return !hasC ? 0 : oInSum > 0 ? cjB2C * oIn[c] / oInSum : (c === 'naver' ? cjB2C : 0); }
+    var shipOn = O.pfShip > 0 || hasC;
+    var logi = {
+      naver: (cjPart('naver') + oOut.naver * O.pfShip) * share('naver'),
+      coupang: cjCp * share('coupang'),
+      kakao: (cjPart('kakao') + oOut.kakao * O.pfShip) * share('kakao'),
+      other: (cjPart('other') + oOut.other * O.pfShip) * share('other')
+    };
+    var logiActual = (cjB2C * (oInSum > 0 ? (oIn.naver * share('naver') + oIn.kakao * share('kakao') + oIn.other * share('other')) / oInSum : share('naver'))) + cjCp * share('coupang');
+    // 고객 결제 배송비: 물류비를 잡는 날만 (송장 구간이거나 택배비 가정이 있을 때)
+    var shipRevIn = 0, shipRevOut2 = 0;
+    data.naver.forEach(function (e) { if (!inRange(e.d, from, to)) return; if (inC(e.d)) shipRevIn += e.ship; else shipRevOut2 += e.ship; });
+    var shipCounted = shipRevIn + (O.pfShip > 0 ? shipRevOut2 : 0);
+    var shipIn = { naver: shipOn ? shipCounted * VR.naver * share('naver') : 0, coupang: 0, kakao: 0, other: 0 };
+    if (shipOn) { var shFrac = shipRev > 0 ? shipCounted / shipRev : 0, sfA = fa.ship * shFrac * share('naver'), sfG = shipRevOut * shFrac * O.pfNaverFee / 100 * share('naver'); fee.naver += sfA + sfG; feeA.naver += sfA; feeG.naver += sfG; }
+    asm.logiActual = hasC ? { from: cFrom, to: cTo, span: CS, amount: logiActual } : null;
+    orders.naver = oIn.naver + oOut.naver; orders.kakao = oIn.kakao + oOut.kakao; orders.other = oIn.other + oOut.other;
     asm.shipRev = shipRev * VR.naver;
     var tot = zc(); tot.fee = 0; tot.logi = 0; tot.shipIn = 0; tot.feeAssumed = 0;
+    asm.shipOn = shipOn;
     PF_KEYS.forEach(function (c) {
       var o = ch[c]; o.gp = o.rev - o.cost; o.fee = fee[c]; o.logi = logi[c]; o.shipIn = shipIn[c]; o.orders = orders[c];
       o.opex = o.ad + o.fee + o.logi - o.shipIn; o.op = o.gp - o.opex; o.op2 = o.op; o.ship = o.logi - o.shipIn;
@@ -1586,7 +1617,7 @@
     backupRows: backupRows, restoreDiff: restoreDiff, canonJson: canonJson,
     skuMapParse: skuMapParse, skuMapMerge: skuMapMerge, skuUnmappedList: skuUnmappedList, skuMapStats: skuMapStats, skuCodeText: skuCodeText,
     skuAggregate: skuAggregate, skuUnmapped: skuUnmapped, skuParseOpt: skuParseOpt, orderCheck: orderCheck,
-    costPick: costPick, costIndex: costIndex, costAt: costAt, costMerge: costMerge, products: products, productSeries: productSeries, items: items, itemOrder: itemOrder, adTree: adTree, adPathSeries: adPathSeries, adItemDaily: adItemDaily, adItemList: adItemList, adCreatives: adCreatives, saCreativeStats: saCreativeStats, saCreativeDaily: saCreativeDaily, coupAdCode: coupAdCode, AD_OTHER: AD_OTHER, trafficDaily: trafficDaily, trafficBucket: trafficBucket, trafficTotal: trafficTotal, trafficPaths: trafficPaths, trafficItems: trafficItems, profit: profit, PF_KEYS: PF_KEYS, feeSpan: feeSpan, profitUnit: profitUnit, profitTrend: profitTrend, trafficOrder: trafficOrder, pageCodes: pageCodes, queryTop: queryTop, custDemo: custDemo, itemSeries: itemSeries, itemMaster: itemMaster, NONE: NONE, COUP_MAP: COUP_MAP,
+    costPick: costPick, costIndex: costIndex, costAt: costAt, costMerge: costMerge, products: products, productSeries: productSeries, items: items, itemOrder: itemOrder, adTree: adTree, adPathSeries: adPathSeries, adItemDaily: adItemDaily, adItemList: adItemList, adCreatives: adCreatives, saCreativeStats: saCreativeStats, saCreativeDaily: saCreativeDaily, coupAdCode: coupAdCode, AD_OTHER: AD_OTHER, trafficDaily: trafficDaily, trafficBucket: trafficBucket, trafficTotal: trafficTotal, trafficPaths: trafficPaths, trafficItems: trafficItems, profit: profit, PF_KEYS: PF_KEYS, courierSpan: courierSpan, feeSpan: feeSpan, profitUnit: profitUnit, profitTrend: profitTrend, trafficOrder: trafficOrder, pageCodes: pageCodes, queryTop: queryTop, custDemo: custDemo, itemSeries: itemSeries, itemMaster: itemMaster, NONE: NONE, COUP_MAP: COUP_MAP,
     supplyList: supplyList, otherSaleList: otherSaleList, supplyBoxes: supplyBoxes,
     itemInfo: itemInfo, priceAt: priceAt, priceMerge: priceMerge, ITEM_PARTS: ITEM_PARTS, kakaoOrders: kakaoOrders, kakaoMapOf: kakaoMapOf, KAKAO_MAP: KAKAO_MAP, isNoErp: isNoErp,
     itemTrend: itemTrend, itemOther: itemOther, itemDays: itemDays, trendBuckets: trendBuckets,
