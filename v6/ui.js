@@ -368,6 +368,8 @@
   function cell(label, value, sub, ref) {
     return '<div class="cell' + (ref ? ' cell-ref' : '') + '"><span class="lab">' + label + '</span><span class="val num">' + value + '</span><span class="sub">' + (sub || '&nbsp;') + '</span></div>';
   }
+  // 광고 요약 칸 밑: 일평균 (조회 기간 일수로 나눔) + 이전 기간 비교
+  function avgSub(v, prevSub) { var n = C.dayDiff(S.from, S.to) + 1; return '일평균 ' + n0(n > 0 ? v / n : 0) + '원' + (prevSub ? '<br>' + prevSub : ''); }
   function dsub(cur, prev, has) {
     if (!has) return '';
     var d = C.delta(cur, prev);
@@ -639,31 +641,31 @@
     }
     h += '<section class="strip" aria-label="' + mdName + ' 요약">';
     if (md === 'sa') {
-      h += cell('광고비', n0(t.saCost), dsub(t.saCost, has ? pt.saCost : 0, has));
-      h += cell('전환매출', n0(t.saRev), dsub(t.saRev, has ? pt.saRev : 0, has));
+      h += cell('광고비', n0(t.saCost), avgSub(t.saCost, dsub(t.saCost, has ? pt.saCost : 0, has)));
+      h += cell('전환매출', n0(t.saRev), avgSub(t.saRev, dsub(t.saRev, has ? pt.saRev : 0, has)));
       h += cell('ROAS', roasText(R(t.saRev, t.saCost)), rsub(R(t.saRev, t.saCost), has ? R(pt.saRev, pt.saCost) : null, 'r'));
       h += cell('클릭', n0(t.saClicks), 'CPC ' + fmtBy(R(t.saCost, t.saClicks), 'n') + '원');
       h += cell('CTR', pct1(R(t.saClicks, t.saImp)), '노출 ' + n0(t.saImp) + ', 전환 ' + n0(t.saConv) + '건');
     } else if (md === 'meta') {
       var MA = C.metaAds(DATA, S.from, S.to), MP = has ? C.metaAds(DATA, M.cr.from, M.cr.to) : null, lk = MA.basis === 'link' ? '링크 ' : '';
-      h += cell('광고비', n0(t.metaCost), dsub(t.metaCost, has ? pt.metaCost : 0, has));
+      h += cell('광고비', n0(t.metaCost), avgSub(t.metaCost, dsub(t.metaCost, has ? pt.metaCost : 0, has)));
       h += cell(lk + 'CTR', pct1(MA.tot.ctr), MP && MP.basis === MA.basis ? rsub(MA.tot.ctr, MP.tot.ctr, 'p') : (MA.basis === 'link' ? '링크 클릭 기준' : '전체 클릭 기준 (링크 클릭 기록 없음)'));
       h += cell(lk + '클릭', n0(MA.tot.link), MP && MP.basis === MA.basis ? dsub(MA.tot.link, MP.tot.link, true) : '');
       h += cell('CPC', fmtBy(MA.tot.cpc, 'n'), lk + '클릭 1회당 비용(원)');
       h += cell('CPM', fmtBy(MA.tot.cpm, 'n'), '노출 1,000회당 비용(원), 노출 ' + n0(t.metaImp));
     } else if (md === 'boost') {
-      h += cell('광고비', n0(t.boostCost), dsub(t.boostCost, has ? pt.boostCost : 0, has));
+      h += cell('광고비', n0(t.boostCost), avgSub(t.boostCost, dsub(t.boostCost, has ? pt.boostCost : 0, has)));
       h += cell('클릭', n0(t.boostClicks), 'CTR ' + pct1(R(t.boostClicks, t.boostImp)));
       h += cell('노출', n0(t.boostImp), '');
       h += cell('전환수', n0(t.boostConv), '');
     } else if (md === 'coupang') {
-      h += cell('광고비 (참고)', n0(t.coupCost), dsub(t.coupCost, has ? pt.coupCost : 0, has), 1);
-      h += cell('전환매출 (참고)', n0(t.coupRev), dsub(t.coupRev, has ? pt.coupRev : 0, has), 1);
+      h += cell('광고비 (참고)', n0(t.coupCost), avgSub(t.coupCost, dsub(t.coupCost, has ? pt.coupCost : 0, has)), 1);
+      h += cell('전환매출 (참고)', n0(t.coupRev), avgSub(t.coupRev, dsub(t.coupRev, has ? pt.coupRev : 0, has)), 1);
       h += cell('ROAS (참고)', roasText(R(t.coupRev, t.coupCost)), rsub(R(t.coupRev, t.coupCost), has ? R(pt.coupRev, pt.coupCost) : null, 'r'), 1);
       h += cell('클릭', n0(t.coupClicks), 'CTR ' + pct1(R(t.coupClicks, t.coupImp)), 1);
       h += cell('전환수', n0(t.coupConv), '노출 ' + n0(t.coupImp), 1);
     } else {
-      h += cell('스토어 광고비', n0(t.store), dsub(t.store, has ? pt.store : 0, has));
+      h += cell('스토어 광고비', n0(t.store), avgSub(t.store, dsub(t.store, has ? pt.store : 0, has)));
       h += cell('스토어 ROAS', roasText(R(t.nNet, t.store)), rsub(R(t.nNet, t.store), has ? R(pt.nNet, pt.store) : null, 'r'));
       h += cell('네이버 순매출', n0(t.nNet), dsub(t.nNet, has ? pt.nNet : 0, has));
       h += cell('매출 대비 광고비', t.nNet > 0 ? (t.store / t.nNet * 100).toFixed(1) + '%' : '-', '순매출 100원당 광고비');
@@ -860,8 +862,8 @@
     h += cell('전체 판매 수량', tq ? n0(tq.qty) + '개' : '-', tq && has ? dsub(tq.qty, pq.qty, true) : multi ? '여러 품목 판매 페이지라 전체 수량은 품목별로 봐 주세요' : '네이버 + 쿠팡로켓 + 기타몰');
     h += cell(qName, n0(t.qty) + (md === 'sa' ? '건' : '개'), dsub(t.qty, pt.qty, has));
     h += cell('광고 비중', tq && tq.qty > 0 ? pctOf(Math.min(t.qty, tq.qty), tq.qty) : '-', '전체 판매 중 광고로 팔린 몫');
-    h += cell('광고비', n0(t.cost), dsub(t.cost, pt.cost, has));
-    h += cell('광고매출', n0(t.rev), dsub(t.rev, pt.rev, has));
+    h += cell('광고비', n0(t.cost), avgSub(t.cost, dsub(t.cost, pt.cost, has)));
+    h += cell('광고매출', n0(t.rev), avgSub(t.rev, dsub(t.rev, pt.rev, has)));
     h += cell('ROAS', roasText(C.ratio(t.rev, t.cost)), has ? '이전 ' + roasText(C.ratio(pt.rev, pt.cost)) : '');
     h += '</section>';
     h += '<span class="note tight">광고비는 이 품목을 광고한 비용, 광고매출과 광고 판매는 광고를 보고 이 품목이 실제로 팔린 것 (다른 상품 광고를 보고 산 경우 포함)' + (md !== 'coupang' ? '. 네이버 SA는 판매 수량 대신 전환수(건)로 셉니다.' : '.') + ' 전체 판매의 쿠팡 몫은 쿠팡로켓(발주) 수량이라 소비자 판매와 날짜가 다를 수 있습니다.</span>';
