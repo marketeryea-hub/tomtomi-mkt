@@ -319,7 +319,7 @@
 
   /* ───────── 표 넘겨보기: 최근 날짜부터 10줄씩 ───────── */
   var PAGE_SIZE_DEF = 10;
-  var PSIZES = [10, 20, 30, 40, 50], PFIELDS = ['page', 'apage', 'tpage', 'ppage', 'ipage', 'mpage', 'spage', 'mapage', 'ospage', 'adpage', 'atpage', 'pfpage'];
+  var PSIZES = [10, 20, 30, 40, 50], PFIELDS = ['page', 'apage', 'tpage', 'ppage', 'ipage', 'mpage', 'spage', 'mapage', 'ospage', 'adpage', 'atpage', 'pfpage', 'qpage'];
   var EXPORT_ALL = false; // 엑셀로 내보낼 때: 모든 줄을 한 번에, 펼칠 수 있는 줄은 다 펼쳐서 그린다
   function pageOf(list, size, field) {
     var f = field || 'page', PAGE_SIZE = PSIZES.indexOf(+S.psize) >= 0 ? +S.psize : 10, pages = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
@@ -1517,17 +1517,26 @@
     h += '</tbody></table>' + pagerHtml(pg, true) + '</div>';
     h += '<p class="note pad">판매 페이지 방문을 품목코드로 연결했습니다. 한 페이지의 주문 수량 중 한 품목이 80% 이상이면 그 품목으로 보고(예: 위인 SET 페이지 → SOMD-0020), 여러 품목이 고르게 팔리는 페이지(예: 스티커북 택1)는 방문을 품목별로 나눌 수 없어 "여러 품목"으로 따로 보여줍니다.</p></section>';
 
-    // 보관 데이터 (네이버 개편으로 수집 중단)
-    var q = C.queryTop(DATA), cd = C.custDemo(DATA);
-    h += '<div class="row">';
-    h += '<section class="card grow1 flush" aria-label="검색어 보관 데이터"><div class="card-h pad"><h2>검색어 순위</h2><span class="tag">보관 데이터</span></div>';
-    h += '<p class="note pad">' + (q.span.first ? dot(q.span.first) + ' ~ ' + dot(q.span.last) + ' 전체 합계. 네이버 대시보드 개편으로 검색어 유입 기능이 없어져 이후 데이터는 없습니다. 조회 기간과 상관없이 보관 기간 전체를 보여줍니다.' : '보관된 검색어 데이터가 없습니다.') + '</p>';
-    if (q.list.length) {
-      h += '<div class="scroll"><table class="tbl"><thead><tr><th scope="col">검색어</th><th scope="col" class="r">방문</th><th scope="col" class="r">주문</th><th scope="col" class="r">결제금액</th></tr></thead><tbody>';
-      q.list.slice(0, 20).forEach(function (o) { h += '<tr><th scope="row">' + esc(o.q) + '</th><td class="r num b">' + n0(o.visits) + '</td><td class="r num">' + n0(o.orders) + '</td><td class="r num">' + n0(o.rev) + '</td></tr>'; });
-      h += '</tbody></table></div>';
+    // 검색어 유입 (조회 기간 기준, 2026-12 네이버 다시 제공) + 브랜드 검색 비중
+    var q = C.queryTop(DATA, S.from, S.to), qp = has ? C.queryTop(DATA, cr.from, cr.to) : null, cd = C.custDemo(DATA);
+    var qPrev = {}; if (qp) qp.list.forEach(function (o) { qPrev[o.q] = o; });
+    var qList = tsSort('qy', q.list, function (o, k) { return k === 'cvr' ? C.ratio(o.orders, o.visits) : k === 'share' ? o.visits : o[k]; });
+    var qpg = pageOf(qList, 10, 'qpage');
+    h += '<section class="card flush" aria-label="검색어 유입"><div class="card-h pad"><h2>검색어 유입</h2><span class="hint">네이버 검색으로 들어온 검색어, 조회 기간 기준, 10개씩</span></div>';
+    if (!q.span.first) h += '<p class="note pad">검색어 데이터가 없습니다. 데이터 관리에 네이버 검색어 파일(query_)을 올려 주세요.</p>';
+    else {
+      var cov = q.span.last < S.to || q.span.first > S.from;
+      h += '<p class="note pad">브랜드 검색(검색어에 "톰토미" 포함) <b>' + n0(q.brand.visits) + '</b>회, 방문의 <b>' + pctOf(q.brand.visits, q.tot.visits) + '</b> (결제 ' + n0(q.brand.orders) + '건), 일반 검색 ' + n0(q.tot.visits - q.brand.visits) + '회 (결제 ' + n0(q.tot.orders - q.brand.orders) + '건)' + (qp && qp.tot.visits ? '. 이전 기간 브랜드 비중 ' + pctOf(qp.brand.visits, qp.tot.visits) : '') + (cov ? '<br><span class="warn">검색어 데이터는 ' + dot(q.span.first) + ' ~ ' + dot(q.span.last) + '만 있어 조회 기간 일부가 비어 있음</span>' : '') + '</p>';
+      h += '<div class="scroll"><table class="tbl wrap"><thead><tr><th scope="col" class="l">검색어</th>' + tsTh('qy', 'visits', '방문') + tsTh('qy', 'share', '비중') + tsTh('qy', 'orders', '결제') + tsTh('qy', 'cvr', '전환율') + tsTh('qy', 'rev', '결제금액') + (has ? '<th scope="col" class="r">방문 증감</th>' : '') + '</tr></thead><tbody>';
+      if (!qpg.rows.length) h += '<tr><td colspan="' + (has ? 7 : 6) + '" class="none">이 기간에 검색어 유입이 없습니다.</td></tr>';
+      qpg.rows.forEach(function (o) {
+        var pv = qPrev[o.q];
+        h += '<tr><th scope="row">' + esc(o.q) + (/톰토미|tomtomi/i.test(o.q) ? ' <span class="mtag">브랜드</span>' : '') + '</th><td class="r num b">' + n0(o.visits) + '</td><td class="r num">' + pctOf(o.visits, q.tot.visits) + '</td><td class="r num">' + n0(o.orders) + '</td><td class="r num">' + pctOf(o.orders, o.visits) + '</td><td class="r num">' + n0(o.rev) + '</td>' + (has ? '<td class="r num">' + (pv ? grow(o.visits, pv.visits) : '<small>새 검색어</small>') + '</td>' : '') + '</tr>';
+      });
+      h += '</tbody></table>' + pagerHtml(qpg, true) + '</div><p class="note pad">방문 = 그 검색어로 스마트스토어에 들어온 횟수, 결제와 결제금액 = 그 방문에서 일어난 상품 결제 (네이버 집계). 검색어는 띄어쓰기가 다르면 따로 집계됨 (예: "톰토미 100명의 위인", "톰토미100명의위인")</p>';
     }
     h += '</section>';
+    h += '<div class="row">';
     h += '<section class="card grow1 flush" aria-label="고객 보관 데이터"><div class="card-h pad"><h2>성별, 나이별 방문 고객</h2><span class="tag">보관 데이터</span></div>';
     h += '<p class="note pad">' + (cd.span.first ? dot(cd.span.first) + ' 주 ~ ' + dot(cd.span.last) + ' 주 합계. 7월 이후 데이터는 없습니다.' : '보관된 고객 데이터가 없습니다.') + '</p>';
     if (cd.list.length) {
@@ -1650,7 +1659,18 @@
           }
           if (!type) { item.err = '어떤 파일인지 알 수 없습니다 (파일 이름을 확인해 주세요)'; return; }
           if (type === 'skuMap') { item.err = '옵션 매핑표는 이 화면 아래쪽 [옵션 매핑표] 칸의 [매핑표 올리기]로 올려 주세요'; return; }
-          if (!root.TTParse.SUPPORTED[type]) { item.err = '이제 받지 않는 파일입니다 (상품성과, 검색어, 고객 파일은 네이버 개편으로 더 이상 쓰지 않습니다)'; return; }
+          if (type === 'naverQuery') { // 검색어 유입 (2026-12 네이버 다시 제공)
+            var qr = root.TTAdDetail.query(root.XLSX.read(buf, { type: 'array', raw: true }));
+            if (!qr || !qr.length) { item.err = '검색어 파일 양식이 달라 읽지 못했습니다'; return; }
+            var qd = {}; qr.forEach(function (e) { qd[e.d] = 1; });
+            DB.naverQuery = (DB.naverQuery || []).filter(function (e) { return !qd[e.d]; }).concat(qr); // 파일에 나온 날짜는 새로 씀
+            item.keys = Object.keys(qd).map(function (d) { P.touched['naverQuery|' + d] = 1; return 'naverQuery|' + d; });
+            var qds = Object.keys(qd).sort(), qv = qr.reduce(function (a, e) { return a + e.visits; }, 0), qn = {}; qr.forEach(function (e) { qn[e.query] = 1; });
+            item.type = 'naverQuery'; item.label = '네이버 검색어 유입 (query_)'; item.ok = true;
+            item.notes = ['검색어 ' + Object.keys(qn).length + '개, 방문 ' + n0(qv) + ' (' + qds[0] + ' ~ ' + qds[qds.length - 1] + ')'];
+            return;
+          }
+          if (!root.TTParse.SUPPORTED[type]) { item.err = '이제 받지 않는 파일입니다 (상품성과, 고객 파일은 네이버 개편으로 더 이상 쓰지 않습니다)'; return; }
           var before = Object.keys(P.touched).length, nb = P.notes.length, ok;
           try {
             if (/\.csv$/i.test(name)) {
@@ -1754,7 +1774,7 @@
     var h = '';
     // 파일 올리기
     h += '<section class="card" aria-label="파일 올리기"><div class="card-h"><h2>파일 올리기</h2><span class="hint">여러 개를 한 번에 올려도 됩니다. 저장 전에 무엇이 바뀌는지 먼저 보여줍니다</span></div>';
-    h += '<label class="drop" data-drop="1"><input type="file" multiple accept=".xlsx,.csv" data-act="upfiles" hidden><b>' + (UP.busy ? '읽는 중…' : '여기로 파일을 끌어다 놓거나 눌러서 고르기') + '</b><span>받는 파일: ' + Object.keys(root.TTParse.SUPPORTED).map(function (k) { return root.TTParse.SUPPORTED[k]; }).join(', ') + ', 카카오 선물하기 주문 내역 (엑셀), 네이버 소재 목록</span></label>';
+    h += '<label class="drop" data-drop="1"><input type="file" multiple accept=".xlsx,.csv" data-act="upfiles" hidden><b>' + (UP.busy ? '읽는 중…' : '여기로 파일을 끌어다 놓거나 눌러서 고르기') + '</b><span>받는 파일: ' + Object.keys(root.TTParse.SUPPORTED).map(function (k) { return root.TTParse.SUPPORTED[k]; }).join(', ') + ', 네이버 검색어 (query_), 카카오 선물하기 주문 내역 (엑셀), 네이버 소재 목록, 택배 송장별 정산, 네이버 정산 수수료 상세</span></label>';
     if (UP.msg) h += '<p class="note"><b>' + esc(UP.msg) + '</b></p>';
     var pl = UP.plan;
     if (pl) {
@@ -2544,7 +2564,7 @@
    */
   var RS = { name: '', bk: null, cloud: null, diff: null, err: '', msg: '', busy: '', mode: 'fill', ch: '', from: '', to: '', open: '', confirm: '' };
   var RS_SKIP = { other: 1, roi: 1 }; // roi는 v5 백업에만 있던 화면 설정 // 기타몰은 구글 시트가 원본이라 클라우드로 되돌리지 않는다
-  var RS_NAME = { promo: '프로모션', itemInfo: '상품 가격', itemImg: '상품 이미지', skuMap: '옵션 매핑표', skuCost: '원가표', slackConfig: '슬랙 웹훅', naverAdCreative: '네이버 소재 목록', naverQuery: '검색어 (보관 데이터)', naverCustNew: '고객 (보관 데이터)', naverCustDemo: '고객 연령/성별 (보관 데이터)', feedback: '제보', supply: '소모품, 비품', supplyImg: '소모품, 비품 이미지', metaAdImg: '메타 소재 이미지', metaAdStat: '메타 소재 최근 7일 빈도', uiConfig: '화면 편집, 기준값 설정', kakaoMap: '카카오 상품 연결', otherSale: '기타몰 매출 입력' };
+  var RS_NAME = { promo: '프로모션', itemInfo: '상품 가격', itemImg: '상품 이미지', skuMap: '옵션 매핑표', skuCost: '원가표', slackConfig: '슬랙 웹훅', naverAdCreative: '네이버 소재 목록', naverQuery: '네이버 검색어 유입', naverCustNew: '고객 (보관 데이터)', naverCustDemo: '고객 연령/성별 (보관 데이터)', feedback: '제보', supply: '소모품, 비품', supplyImg: '소모품, 비품 이미지', metaAdImg: '메타 소재 이미지', metaAdStat: '메타 소재 최근 7일 빈도', uiConfig: '화면 편집, 기준값 설정', kakaoMap: '카카오 상품 연결', otherSale: '기타몰 매출 입력' };
   function rsName(ch) { return RS_NAME[ch] || CH_LABEL[ch] || ch; }
   function rsIsDate(k) { return /^\d{4}-\d{2}-\d{2}$/.test(k); }
   function rsInRange(k) { if (!rsIsDate(k)) return true; return (!RS.from || k >= RS.from) && (!RS.to || k <= RS.to); } // 날짜가 아닌 줄(매핑표 등)은 범위와 상관없이 고른 종류면 대상
@@ -3731,7 +3751,7 @@
     else if (act === 'stag') { S.stag = key; S.sapage = 0; }
     else if (act === 'sselclear') S.ssel = [];
     else if (act === 'msort') { S.msort = key; S.mapage = 0; }
-    else if (act === 'tsort') { var tb = key.split('|')[0], tk = key.split('|')[1]; if (!S.ts) S.ts = {}; var cur = S.ts[tb]; S.ts[tb] = !cur || cur.k !== tk ? { k: tk, dir: 'desc' } : cur.dir === 'desc' ? { k: tk, dir: 'asc' } : null; S.page = 0; S.adpage = 0; S.mapage = 0; S.atpage = 0; S.pfpage = 0; S.ipage = 0; }
+    else if (act === 'tsort') { var tb = key.split('|')[0], tk = key.split('|')[1]; if (!S.ts) S.ts = {}; var cur = S.ts[tb]; S.ts[tb] = !cur || cur.k !== tk ? { k: tk, dir: 'desc' } : cur.dir === 'desc' ? { k: tk, dir: 'asc' } : null; S.page = 0; S.adpage = 0; S.mapage = 0; S.atpage = 0; S.pfpage = 0; S.ipage = 0; S.qpage = 0; }
     else if (act === 'mselclear') S.msel = [];
     else if (act === 'logall') S.logAll = !S.logAll;
     else if (act === 'kksave') { kakaoSave(); return; }

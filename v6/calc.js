@@ -1392,12 +1392,17 @@
       return all[b].visits - all[a].visits || (a < b ? -1 : 1);
     });
   }
-  // 보관 데이터: 검색어 (기간 무관, 보관 기간 전체)
-  function queryTop(data) {
-    var m = {};
-    data.query.forEach(function (e) { var o = m[e.q] || (m[e.q] = { q: e.q, visits: 0, orders: 0, rev: 0 }); o.visits += e.visits; o.orders += e.orders; o.rev += e.rev; });
-    var list = Object.keys(m).map(function (k) { return m[k]; }).sort(function (a, b) { return b.visits - a.visits; });
-    return { list: list, span: spanOf(data.query) };
+  // 검색어 유입: 조회 기간(from~to) 합계. 기간을 안 주면 전체. brand = 검색어에 '톰토미' 포함
+  function queryTop(data, from, to) {
+    var m = {}, tot = { visits: 0, orders: 0, rev: 0 }, brand = { visits: 0, orders: 0, rev: 0 };
+    data.query.forEach(function (e) {
+      if (from && !inRange(e.d, from, to)) return;
+      var o = m[e.q] || (m[e.q] = { q: e.q, visits: 0, orders: 0, rev: 0 }); o.visits += e.visits; o.orders += e.orders; o.rev += e.rev;
+      tot.visits += e.visits; tot.orders += e.orders; tot.rev += e.rev;
+      if (/톰토미|tomtomi/i.test(e.q)) { brand.visits += e.visits; brand.orders += e.orders; brand.rev += e.rev; }
+    });
+    var list = Object.keys(m).map(function (k) { return m[k]; }).sort(function (a, b) { return b.visits - a.visits || b.orders - a.orders; });
+    return { list: list, tot: tot, brand: brand, span: spanOf(data.query) };
   }
   // 보관 데이터: 성별, 나이별 방문 고객 (보관 기간 합계)
   function custDemo(data) {

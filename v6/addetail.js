@@ -186,6 +186,22 @@
     out.skipped = skip;
     return out;
   }
+  // 네이버 검색어 유입 (query_ 엑셀, 2026-12 개편 뒤 다시 제공): 날짜, 검색어, 방문수, 상품결제건수, 구매전환율, 판매금액(총)
+  // '전체' 줄과 기간 합계 줄(날짜에 '~')은 버린다. 파일에 나온 날짜는 통째로 새로 쓴다
+  function query(wb) {
+    var X = root.XLSX, rows = X.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: true, defval: '' });
+    if (rows.length < 2) return null;
+    var hdr = rows[0].map(function (v) { return String(v || '').trim(); });
+    var c = { d: hdr.indexOf('날짜'), q: hdr.indexOf('검색어'), v: hdr.indexOf('방문수'), o: hdr.indexOf('상품결제건수'), cvr: hdr.indexOf('구매전환율'), rev: hdr.indexOf('판매금액(총)') };
+    if (c.d < 0 || c.q < 0 || c.v < 0) return null;
+    var out = [];
+    rows.slice(1).forEach(function (r) {
+      var raw = String(r[c.d] || ''); if (raw.indexOf('~') >= 0) return;
+      var d = day(r[c.d]), q = String(r[c.q] || '').trim(); if (!d || !q || q === '전체') return;
+      out.push({ d: d, query: q, visits: num(r[c.v]), orders: c.o >= 0 ? num(r[c.o]) : 0, cvr: c.cvr >= 0 ? num(r[c.cvr]) : 0, rev: c.rev >= 0 ? num(r[c.rev]) : 0 });
+    });
+    return out;
+  }
   // 네이버 광고 관리 화면의 소재 목록 다운로드(xlsx): '소재' 칸 끝에 스마트스토어 주소, 쇼핑상품 ID, 몰상품 ID가 붙어 있다
   function creatives(wb) {
     var X = root.XLSX, ws = wb.Sheets[wb.SheetNames[0]];
@@ -206,7 +222,7 @@
     var lines = String(text || '').replace(/^\uFEFF/, '').split(/\r?\n/).slice(0, 5);
     return lines.some(function (l) { return /캠페인/.test(l) && (/광고그룹/.test(l) || /소재/.test(l)); });
   }
-  var api = { naver: naver, coupang: coupang, meta: meta, kakao: kakao, naverFee: naverFee, feeKey: feeKey, courier: courier, creatives: creatives, isDetailCsv: isDetailCsv, _day: day, _num: num };
+  var api = { naver: naver, coupang: coupang, meta: meta, kakao: kakao, naverFee: naverFee, feeKey: feeKey, courier: courier, query: query, creatives: creatives, isDetailCsv: isDetailCsv, _day: day, _num: num };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.TTAdDetail = api;
 })(typeof window !== 'undefined' ? window : globalThis);
