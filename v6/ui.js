@@ -1723,6 +1723,18 @@
             item.notes = ['검색어 ' + Object.keys(qn).length + '개, 방문 ' + n0(qv) + ' (' + qds[0] + ' ~ ' + qds[qds.length - 1] + ')'];
             return;
           }
+          if (type === 'coupStock') { // 쿠팡 입고: 파일 기간은 이 파일 내용으로 통째로 (분할 입고 누락 방지, 2026-12-18)
+            var cs = root.TTAdDetail.coupStock(root.XLSX.read(buf, { type: 'array', raw: true }));
+            if (!cs) { item.err = '쿠팡 입고 파일 양식이 달라 읽지 못했습니다'; return; }
+            var csGone = {}, csBefore = 0;
+            DB.coupStock = (DB.coupStock || []).filter(function (e) { var d = e && e.d; if (d && d >= cs.from && d <= cs.to) { csGone[d] = 1; csBefore++; return false; } return true; }).concat(cs);
+            var csd = {}; cs.forEach(function (e) { csd[e.d] = 1; }); Object.keys(csGone).forEach(function (d) { csd[d] = 1; });
+            item.keys = Object.keys(csd).map(function (d) { P.touched['coupStock|' + d] = 1; return 'coupStock|' + d; });
+            var csq = 0, csa = 0, csb = 0; cs.forEach(function (e) { if (e.div === '발주') { csq += e.qty; csa += e.a; } else if (e.div === '반출') csb++; });
+            item.type = 'coupStock'; item.label = '쿠팡 입고 (coupang_stocked)'; item.ok = true;
+            item.notes = ['쿠팡 입고 ' + cs.from + ' ~ ' + cs.to + ' 기간을 이 파일 내용으로 바꿈: 기존 ' + csBefore + '줄 → 톰토미 ' + cs.length + '줄, 발주 ' + n0(csq) + '개, 공급가액 ' + n0(csa) + '원' + (csb ? ', 반출 ' + csb + '줄' : '') + '. 같은 발주의 나눠 들어온 입고도 모두 반영'];
+            return;
+          }
           if (!root.TTParse.SUPPORTED[type]) { item.err = '이제 받지 않는 파일입니다 (상품성과, 고객 파일은 네이버 개편으로 더 이상 쓰지 않습니다)'; return; }
           var before = Object.keys(P.touched).length, nb = P.notes.length, ok;
           try {

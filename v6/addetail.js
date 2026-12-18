@@ -202,6 +202,35 @@
     });
     return out;
   }
+  // 쿠팡 입고 (Coupang_Stocked_Data_List, 공급사 입고/반출 내역). 2026-12-18: 쿠팡은 발주 한 건을 여러 번 나눠 입고한다.
+  // 예전 v5 파서는 발주번호+SKU번호로 중복을 막아서, 기간이 겹치는 파일을 또 올리면 앞 파일 뒤에 들어온 분할 입고를 버렸다
+  // (2026-11: 90개, 공급가액 1,309,080원 누락). 이제 파일에 나온 첫 날 ~ 마지막 날(톰토미 아닌 줄 포함)을 이 파일 내용으로 통째로 바꾼다.
+  function coupStock(wb) {
+    var X = root.XLSX, sn = wb.SheetNames.indexOf('data') >= 0 ? 'data' : wb.SheetNames[0];
+    var rows = X.utils.sheet_to_json(wb.Sheets[sn], { header: 1, raw: true, defval: '' });
+    if (rows.length < 2) return null;
+    var hdr = rows[0].map(function (v) { return String(v || '').trim(); });
+    function col(n) { return hdr.indexOf(n); }
+    var c = { div: col('구분'), no: col('번호'), skuNo: col('SKU번호'), sku: col('SKU명'), t: col('입고/반출시각'), wh: col('물류센터'), tax: col('세금타입'), qty: col('수량'), unit: col('단가'), supply: col('공급가액'), taxAmt: col('세액'), totalUnit: col('총단가'), a: col('총공급가액'), totalTax: col('총세액'), inv: col('계산서번호'), pay: col('지급일') };
+    if (c.sku < 0 || c.t < 0 || c.qty < 0 || c.a < 0 || c.div < 0) return null;
+    function when(v) { // 날짜와 시각. 엑셀 날짜 숫자도 받는다
+      if (typeof v === 'number' && X.SSF) { var o = X.SSF.parse_date_code(v); if (o) return { d: o.y + '-' + ('0' + o.m).slice(-2) + '-' + ('0' + o.d).slice(-2), t: ('0' + o.H).slice(-2) + ':' + ('0' + o.M).slice(-2) + ':' + ('0' + Math.floor(o.S)).slice(-2) }; }
+      var s = String(v || ''), m = s.match(/(\d{1,2}):(\d{2})(?::(\d{2}))?/);
+      return { d: day(s), t: m ? ('0' + m[1]).slice(-2) + ':' + m[2] + ':' + (m[3] || '00') : '' };
+    }
+    var out = [], dmin = '', dmax = '';
+    rows.slice(1).forEach(function (r) {
+      var w = when(r[c.t]); if (!w.d) return;
+      if (!dmin || w.d < dmin) dmin = w.d; if (!dmax || w.d > dmax) dmax = w.d;
+      var sku = String(r[c.sku] || '');
+      if (sku.indexOf('톰토미') < 0 && sku.indexOf('다다 NEW 봉제인형') < 0 && sku.indexOf('루나 NEW 봉제인형') < 0) return;
+      function g(k) { return c[k] >= 0 ? r[c[k]] : ''; }
+      out.push({ d: w.d, t: w.t, div: String(g('div')).trim(), no: String(g('no')).trim(), skuNo: String(g('skuNo')).trim(), sku: sku.replace(/[\[\]]/g, '').trim(), wh: String(g('wh')), tax: String(g('tax')), qty: num(g('qty')), unit: num(g('unit')), supply: num(g('supply')), taxAmt: num(g('taxAmt')), totalUnit: num(g('totalUnit')), a: num(g('a')), totalTax: num(g('totalTax')), invoice: String(g('inv')), pay: day(g('pay')) || '', isArchive: false });
+    });
+    if (!dmin) return null;
+    out.from = dmin; out.to = dmax;
+    return out;
+  }
   // 네이버 광고 관리 화면의 소재 목록 다운로드(xlsx): '소재' 칸 끝에 스마트스토어 주소, 쇼핑상품 ID, 몰상품 ID가 붙어 있다
   function creatives(wb) {
     var X = root.XLSX, ws = wb.Sheets[wb.SheetNames[0]];
@@ -222,7 +251,7 @@
     var lines = String(text || '').replace(/^\uFEFF/, '').split(/\r?\n/).slice(0, 5);
     return lines.some(function (l) { return /캠페인/.test(l) && (/광고그룹/.test(l) || /소재/.test(l)); });
   }
-  var api = { naver: naver, coupang: coupang, meta: meta, kakao: kakao, naverFee: naverFee, feeKey: feeKey, courier: courier, query: query, creatives: creatives, isDetailCsv: isDetailCsv, _day: day, _num: num };
+  var api = { naver: naver, coupang: coupang, meta: meta, kakao: kakao, naverFee: naverFee, feeKey: feeKey, courier: courier, query: query, coupStock: coupStock, creatives: creatives, isDetailCsv: isDetailCsv, _day: day, _num: num };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.TTAdDetail = api;
 })(typeof window !== 'undefined' ? window : globalThis);
