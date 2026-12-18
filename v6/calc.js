@@ -1393,16 +1393,39 @@
     });
   }
   // 검색어 유입: 조회 기간(from~to) 합계. 기간을 안 주면 전체. brand = 검색어에 '톰토미' 포함
-  function queryTop(data, from, to) {
+  // merge = 띄어쓰기만 다른 검색어를 하나로 ("톰토미 100명의 위인" = "톰토미100명의위인"), 이름은 방문이 가장 많은 표기
+  function qKey(q, merge) { return merge ? String(q).replace(/\s+/g, '').toLowerCase() : q; }
+  function queryTop(data, from, to, merge) {
     var m = {}, tot = { visits: 0, orders: 0, rev: 0 }, brand = { visits: 0, orders: 0, rev: 0 };
     data.query.forEach(function (e) {
       if (from && !inRange(e.d, from, to)) return;
-      var o = m[e.q] || (m[e.q] = { q: e.q, visits: 0, orders: 0, rev: 0 }); o.visits += e.visits; o.orders += e.orders; o.rev += e.rev;
+      var k = qKey(e.q, merge), o = m[k] || (m[k] = { key: k, q: e.q, visits: 0, orders: 0, rev: 0, vars: {} });
+      o.visits += e.visits; o.orders += e.orders; o.rev += e.rev; o.vars[e.q] = (o.vars[e.q] || 0) + e.visits;
       tot.visits += e.visits; tot.orders += e.orders; tot.rev += e.rev;
       if (/톰토미|tomtomi/i.test(e.q)) { brand.visits += e.visits; brand.orders += e.orders; brand.rev += e.rev; }
     });
-    var list = Object.keys(m).map(function (k) { return m[k]; }).sort(function (a, b) { return b.visits - a.visits || b.orders - a.orders; });
+    var list = Object.keys(m).map(function (k) {
+      var o = m[k], vs = Object.keys(o.vars).sort(function (a, b) { return o.vars[b] - o.vars[a]; });
+      o.q = vs[0]; o.variants = vs; return o;
+    }).sort(function (a, b) { return b.visits - a.visits || b.orders - a.orders; });
     return { list: list, tot: tot, brand: brand, span: spanOf(data.query) };
+  }
+  // 시기별 검색어: keys(검색어 묶음 키) × 기간 단위(일/주/월) 방문, 결제
+  function queryTrend(data, from, to, unit, keys, merge) {
+    var B = trendBuckets(from, to, unit), idx = {}, want = {};
+    keys.forEach(function (k) { want[k] = 1; });
+    B.forEach(function (b, i) { idx[b.key] = i; });
+    var M = {}; keys.forEach(function (k) { M[k] = B.map(function () { return { visits: 0, orders: 0 }; }); });
+    var tot = B.map(function () { return 0; });
+    data.query.forEach(function (e) {
+      if (!inRange(e.d, from, to)) return;
+      var bi = -1; for (var i = 0; i < B.length; i++) { if (e.d >= B[i].from && e.d <= B[i].to) { bi = i; break; } }
+      if (bi < 0) return;
+      tot[bi] += e.visits;
+      var k = qKey(e.q, merge); if (!want[k]) return;
+      M[k][bi].visits += e.visits; M[k][bi].orders += e.orders;
+    });
+    return { buckets: B, rows: M, tot: tot };
   }
   // 보관 데이터: 성별, 나이별 방문 고객 (보관 기간 합계)
   function custDemo(data) {
@@ -1627,7 +1650,7 @@
     backupRows: backupRows, restoreDiff: restoreDiff, canonJson: canonJson,
     skuMapParse: skuMapParse, skuMapMerge: skuMapMerge, skuUnmappedList: skuUnmappedList, skuMapStats: skuMapStats, skuCodeText: skuCodeText,
     skuAggregate: skuAggregate, skuUnmapped: skuUnmapped, skuParseOpt: skuParseOpt, orderCheck: orderCheck,
-    costPick: costPick, costIndex: costIndex, costAt: costAt, costMerge: costMerge, products: products, productSeries: productSeries, items: items, itemOrder: itemOrder, adTree: adTree, adPathSeries: adPathSeries, adItemDaily: adItemDaily, adItemList: adItemList, adCreatives: adCreatives, saCreativeStats: saCreativeStats, saCreativeDaily: saCreativeDaily, coupAdCode: coupAdCode, AD_OTHER: AD_OTHER, trafficDaily: trafficDaily, trafficBucket: trafficBucket, trafficTotal: trafficTotal, trafficPaths: trafficPaths, trafficItems: trafficItems, profit: profit, PF_KEYS: PF_KEYS, courierSpan: courierSpan, feeSpan: feeSpan, profitUnit: profitUnit, profitTrend: profitTrend, trafficOrder: trafficOrder, pageCodes: pageCodes, queryTop: queryTop, custDemo: custDemo, itemSeries: itemSeries, itemMaster: itemMaster, NONE: NONE, COUP_MAP: COUP_MAP,
+    costPick: costPick, costIndex: costIndex, costAt: costAt, costMerge: costMerge, products: products, productSeries: productSeries, items: items, itemOrder: itemOrder, adTree: adTree, adPathSeries: adPathSeries, adItemDaily: adItemDaily, adItemList: adItemList, adCreatives: adCreatives, saCreativeStats: saCreativeStats, saCreativeDaily: saCreativeDaily, coupAdCode: coupAdCode, AD_OTHER: AD_OTHER, trafficDaily: trafficDaily, trafficBucket: trafficBucket, trafficTotal: trafficTotal, trafficPaths: trafficPaths, trafficItems: trafficItems, queryTrend: queryTrend, profit: profit, PF_KEYS: PF_KEYS, courierSpan: courierSpan, feeSpan: feeSpan, profitUnit: profitUnit, profitTrend: profitTrend, trafficOrder: trafficOrder, pageCodes: pageCodes, queryTop: queryTop, custDemo: custDemo, itemSeries: itemSeries, itemMaster: itemMaster, NONE: NONE, COUP_MAP: COUP_MAP,
     supplyList: supplyList, otherSaleList: otherSaleList, supplyBoxes: supplyBoxes,
     itemInfo: itemInfo, priceAt: priceAt, priceMerge: priceMerge, ITEM_PARTS: ITEM_PARTS, partsOf: partsOf, parseParts: parseParts, itemCostAt: function (data, code, d) { return itemCost(costIndex(data.costVer), code, d); }, kakaoOrders: kakaoOrders, kakaoMapOf: kakaoMapOf, KAKAO_MAP: KAKAO_MAP, isNoErp: isNoErp,
     itemTrend: itemTrend, itemOther: itemOther, itemDays: itemDays, trendBuckets: trendBuckets,

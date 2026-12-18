@@ -1518,11 +1518,11 @@
     h += '<p class="note pad">판매 페이지 방문을 품목코드로 연결했습니다. 한 페이지의 주문 수량 중 한 품목이 80% 이상이면 그 품목으로 보고(예: 위인 SET 페이지 → SOMD-0020), 여러 품목이 고르게 팔리는 페이지(예: 스티커북 택1)는 방문을 품목별로 나눌 수 없어 "여러 품목"으로 따로 보여줍니다.</p></section>';
 
     // 검색어 유입 (조회 기간 기준, 2026-12 네이버 다시 제공) + 브랜드 검색 비중
-    var q = C.queryTop(DATA, S.from, S.to), qp = has ? C.queryTop(DATA, cr.from, cr.to) : null, cd = C.custDemo(DATA);
-    var qPrev = {}; if (qp) qp.list.forEach(function (o) { qPrev[o.q] = o; });
+    var qm = S.qmerge !== false, q = C.queryTop(DATA, S.from, S.to, qm), qp = has ? C.queryTop(DATA, cr.from, cr.to, qm) : null, cd = C.custDemo(DATA);
+    var qPrev = {}; if (qp) qp.list.forEach(function (o) { qPrev[o.key] = o; });
     var qList = tsSort('qy', q.list, function (o, k) { return k === 'cvr' ? C.ratio(o.orders, o.visits) : k === 'share' ? o.visits : o[k]; });
     var qpg = pageOf(qList, 10, 'qpage');
-    h += '<section class="card flush" aria-label="검색어 유입"><div class="card-h pad"><h2>검색어 유입</h2><span class="hint">네이버 검색으로 들어온 검색어, 조회 기간 기준, 10개씩</span></div>';
+    h += '<section class="card flush" aria-label="검색어 유입"><div class="card-h pad"><h2>검색어 유입</h2><span class="hint">네이버 검색으로 들어온 검색어, 조회 기간 기준, 10개씩</span><button type="button" class="chip" data-act="qmerge" aria-pressed="' + qm + '">띄어쓰기 다른 검색어 합치기</button></div>';
     if (!q.span.first) h += '<p class="note pad">검색어 데이터가 없습니다. 데이터 관리에 네이버 검색어 파일(query_)을 올려 주세요.</p>';
     else {
       var cov = q.span.last < S.to || q.span.first > S.from;
@@ -1530,12 +1530,36 @@
       h += '<div class="scroll"><table class="tbl wrap"><thead><tr><th scope="col" class="l">검색어</th>' + tsTh('qy', 'visits', '방문') + tsTh('qy', 'share', '비중') + tsTh('qy', 'orders', '결제') + tsTh('qy', 'cvr', '전환율') + tsTh('qy', 'rev', '결제금액') + (has ? '<th scope="col" class="r">방문 증감</th>' : '') + '</tr></thead><tbody>';
       if (!qpg.rows.length) h += '<tr><td colspan="' + (has ? 7 : 6) + '" class="none">이 기간에 검색어 유입이 없습니다.</td></tr>';
       qpg.rows.forEach(function (o) {
-        var pv = qPrev[o.q];
-        h += '<tr><th scope="row">' + esc(o.q) + (/톰토미|tomtomi/i.test(o.q) ? ' <span class="mtag">브랜드</span>' : '') + '</th><td class="r num b">' + n0(o.visits) + '</td><td class="r num">' + pctOf(o.visits, q.tot.visits) + '</td><td class="r num">' + n0(o.orders) + '</td><td class="r num">' + pctOf(o.orders, o.visits) + '</td><td class="r num">' + n0(o.rev) + '</td>' + (has ? '<td class="r num">' + (pv ? grow(o.visits, pv.visits) : '<small>새 검색어</small>') + '</td>' : '') + '</tr>';
+        var pv = qPrev[o.key];
+        h += '<tr><th scope="row">' + esc(o.q) + (o.variants.length > 1 ? '<br><small>' + esc(o.variants.slice(1).join(', ')) + ' 포함</small>' : '') + (/톰토미|tomtomi/i.test(o.q) ? ' <span class="mtag">브랜드</span>' : '') + '</th><td class="r num b">' + n0(o.visits) + '</td><td class="r num">' + pctOf(o.visits, q.tot.visits) + '</td><td class="r num">' + n0(o.orders) + '</td><td class="r num">' + pctOf(o.orders, o.visits) + '</td><td class="r num">' + n0(o.rev) + '</td>' + (has ? '<td class="r num">' + (pv ? grow(o.visits, pv.visits) : '<small>새 검색어</small>') + '</td>' : '') + '</tr>';
       });
-      h += '</tbody></table>' + pagerHtml(qpg, true) + '</div><p class="note pad">방문 = 그 검색어로 스마트스토어에 들어온 횟수, 결제와 결제금액 = 그 방문에서 일어난 상품 결제 (네이버 집계). 검색어는 띄어쓰기가 다르면 따로 집계됨 (예: "톰토미 100명의 위인", "톰토미100명의위인")</p>';
+      h += '</tbody></table>' + pagerHtml(qpg, true) + '</div><p class="note pad">방문 = 그 검색어로 스마트스토어에 들어온 횟수, 결제와 결제금액 = 그 방문에서 일어난 상품 결제 (네이버 집계). ' + (qm ? '띄어쓰기만 다른 검색어는 합쳐서 보여줌 (이름은 방문이 가장 많은 표기)' : '네이버는 띄어쓰기가 다르면 따로 집계함 (예: "톰토미 100명의 위인", "톰토미100명의위인")') + '</p>';
     }
     h += '</section>';
+    // 시기별 검색어: 상위 검색어 × 일/주/월 (어느 시즌에 어떤 검색어로 들어오는지)
+    if (q.list.length) {
+      var qu = S.unit === 'auto' ? C.autoUnit(S.from, S.to) : S.unit, qtop = q.list.slice(0, S.qtopn || 15), QT = C.queryTrend(DATA, S.from, S.to, qu, qtop.map(function (o) { return o.key; }), qm);
+      var qmax = 0; qtop.forEach(function (o) { QT.rows[o.key].forEach(function (c) { if (c.visits > qmax) qmax = c.visits; }); });
+      h += '<section class="card flush" aria-label="시기별 검색어"><div class="card-h pad"><h2>시기별 검색어</h2><span class="hint">상위 ' + qtop.length + '개 검색어의 ' + UNIT_NAME[qu] + '별 방문, 진할수록 많음</span><div class="units">';
+      [['auto', '자동'], ['day', '일'], ['week', '주'], ['month', '월']].forEach(function (u) { h += '<button type="button" class="chip" data-act="unit" data-key="' + u[0] + '" aria-pressed="' + (S.unit === u[0]) + '">' + u[1] + '</button>'; });
+      h += '</div><div class="units">';
+      [15, 30].forEach(function (n) { h += '<button type="button" class="chip" data-act="qtopn" data-key="' + n + '" aria-pressed="' + ((S.qtopn || 15) === n) + '">상위 ' + n + '개</button>'; });
+      h += '</div></div><div class="scroll"><table class="tbl qheat"><thead><tr><th scope="col" class="l qh-name">검색어</th>';
+      QT.buckets.forEach(function (b) { h += '<th scope="col" class="r">' + (qu === 'month' ? esc(b.key.slice(2).replace('-', '.')) : mdot(b.from) + (qu === 'week' ? '~' : '')) + '</th>'; });
+      h += '<th scope="col" class="r">합계</th></tr></thead><tbody>';
+      qtop.forEach(function (o) {
+        h += '<tr><th scope="row" class="qh-name">' + esc(o.q) + '</th>';
+        QT.rows[o.key].forEach(function (c, i) {
+          var a = qmax > 0 ? c.visits / qmax : 0, b = QT.buckets[i];
+          h += '<td class="r num qcell" style="background:rgba(79,70,229,' + (c.visits ? (0.08 + a * 0.72).toFixed(2) : 0) + ');' + (a > 0.55 ? 'color:#fff;' : '') + '" title="' + esc(o.q + ' ' + (b.from === b.to ? dot(b.from) : dot(b.from) + ' ~ ' + dot(b.to)) + ': 방문 ' + c.visits + ', 결제 ' + c.orders) + '">' + (c.visits ? n0(c.visits) : '') + '</td>';
+        });
+        h += '<td class="r num b">' + n0(o.visits) + '</td></tr>';
+      });
+      h += '<tr class="sum"><th scope="row" class="qh-name">전체 검색 유입</th>';
+      QT.tot.forEach(function (v) { h += '<td class="r num">' + (v ? n0(v) : '') + '</td>'; });
+      h += '<td class="r num b">' + n0(q.tot.visits) + '</td></tr></tbody></table></div>';
+      h += '<p class="note pad">칸에 마우스를 올리면 기간과 결제 건수가 보임. 단위(일, 주, 월)는 위 방문 추이 차트와 같이 바뀜. 시즌 비교는 조회 기간을 길게(90일, 올해 등) 잡고 주나 월로 보면 편함</p></section>';
+    }
     h += '<div class="row">';
     h += '<section class="card grow1 flush" aria-label="고객 보관 데이터"><div class="card-h pad"><h2>성별, 나이별 방문 고객</h2><span class="tag">보관 데이터</span></div>';
     h += '<p class="note pad">' + (cd.span.first ? dot(cd.span.first) + ' 주 ~ ' + dot(cd.span.last) + ' 주 합계. 7월 이후 데이터는 없습니다.' : '보관된 고객 데이터가 없습니다.') + '</p>';
@@ -3767,6 +3791,8 @@
     else if (act === 'stdef') { if (!ST.form) ST.form = {}; ST.form[key] = String(C.OPT_DEFAULT[key]); ST.msg = '기본값을 넣었어요. [저장]을 눌러야 적용돼요.'; }
     else if (act === 'adcsv') { downloadAdsCsv(); return; }
     else if (act === 'unit') S.unit = key;
+    else if (act === 'qmerge') { S.qmerge = S.qmerge === false; S.qpage = 0; }
+    else if (act === 'qtopn') S.qtopn = +key || 15;
     else if (act === 'csv') { downloadCsv(); return; }
     else return;
     save(); render();
