@@ -1403,9 +1403,9 @@
     ['피규어', /피규어|nfc/i],
     ['인형, 키링', /인형|봉제|키링|쿠션|애착/],
     ['도미노, 블럭', /도미노|블럭|블록/],
-    ['학습지, 색칠', /튼튼|워크북|학습|색칠|놀이북|한글|숫자|두들/],
-    ['세이펜, 마이크', /세이펜|마이크/],
-    ['톰토미', /^(톰토미|tomtomi|톰토미와친구들|톰토미와 친구들)$/i]
+    ['학습지, 색칠', /튼튼|워크북|워터북|학습|색칠|놀이북|한글|숫자|두들/],
+    ['세이펜, 마이크', /세이펜|세이팬|레인온|레이온|마이크/],
+    ['톰토미', /^(톰토미|tomtomi)\s*(와\s*친구들|공룡|캐릭터)?$/i]
   ];
   function qGroup(q) { var t = String(q).trim(); for (var i = 0; i < QGROUPS.length; i++) if (QGROUPS[i][1].test(t)) return QGROUPS[i][0]; return '기타'; }
   function qKey(q, merge) { return merge ? String(q).replace(/\s+/g, '').toLowerCase() : q; }
