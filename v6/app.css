@@ -612,3 +612,11 @@ button.brand:focus-visible { outline: 2px solid var(--accent); outline-offset: 2
 .pfgroup { display: flex; flex-direction: column; gap: 3px; flex: 3 1 0; min-width: 330px; padding: 4px 6px 6px; border: 1px dashed var(--line); border-radius: 10px; }
 .pfgl { font-size: 10.5px; font-weight: 700; color: var(--sub); padding-left: 2px; }
 .pfgin { display: flex; gap: 6px; align-items: stretch; }
+
+/* 시기별 검색어 히트맵 */
+.qheat td.qcell { min-width: 44px; font-size: 12px; }
+.qheat .qh-name { position: sticky; left: 0; background: var(--card); z-index: 1; min-width: 170px; max-width: 220px; white-space: normal; }
+.qheat tr.sum .qh-name { background: inherit; }
+.qtools { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding-top: 4px; padding-bottom: 8px; }
+.qtools input[type="search"] { min-width: 240px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; font: inherit; }
+.qtools .units { flex-wrap: wrap; }

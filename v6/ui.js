@@ -319,7 +319,7 @@
 
   /* ───────── 표 넘겨보기: 최근 날짜부터 10줄씩 ───────── */
   var PAGE_SIZE_DEF = 10;
-  var PSIZES = [10, 20, 30, 40, 50], PFIELDS = ['page', 'apage', 'tpage', 'ppage', 'ipage', 'mpage', 'spage', 'mapage', 'ospage', 'adpage', 'atpage', 'pfpage'];
+  var PSIZES = [10, 20, 30, 40, 50], PFIELDS = ['page', 'apage', 'tpage', 'ppage', 'ipage', 'mpage', 'spage', 'mapage', 'ospage', 'adpage', 'atpage', 'pfpage', 'qpage'];
   var EXPORT_ALL = false; // 엑셀로 내보낼 때: 모든 줄을 한 번에, 펼칠 수 있는 줄은 다 펼쳐서 그린다
   function pageOf(list, size, field) {
     var f = field || 'page', PAGE_SIZE = PSIZES.indexOf(+S.psize) >= 0 ? +S.psize : 10, pages = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
@@ -1465,6 +1465,76 @@
 
   /* ───────── 고객/유입 (네이버 visit 파일) ───────── */
   function pctOf(a, b) { return b > 0 ? (a / b * 100).toFixed(1) + '%' : '-'; }
+  /* ───────── 검색어 유입 (네이버 query_, 2026-12 다시 제공) ─────────
+   * 검색어 표(찾기, 묶음 거르기, 정렬, 10개씩) + 시기별 히트맵(검색어별 또는 묶음별 × 일/주/월)
+   * 찾기 칸에 입력하면 #qybody만 다시 그려서 입력 중 포커스를 잃지 않게 함
+   */
+  function queryCardHtml() {
+    var h = '<section class="card flush" aria-label="검색어 유입"><div class="card-h pad"><h2>검색어 유입</h2><span class="hint">네이버 검색으로 들어온 검색어, 조회 기간 기준</span><button type="button" class="chip" data-act="qmerge" aria-pressed="' + (S.qmerge !== false) + '">띄어쓰기 다른 검색어 합치기</button></div>';
+    h += '<div class="qtools pad"><input id="qyq" type="search" data-act="qyq" value="' + esc(S.qyq || '') + '" placeholder="검색어 찾기 (예: 퍼즐, 위인)" autocomplete="off"><div class="units"><button type="button" class="chip" data-act="qgrp" data-key="" aria-pressed="' + !S.qgrp + '">전체</button>';
+    C.QGROUPS.map(function (g) { return g[0]; }).concat(['기타']).forEach(function (g) { h += '<button type="button" class="chip" data-act="qgrp" data-key="' + esc(g) + '" aria-pressed="' + (S.qgrp === g) + '">' + esc(g) + '</button>'; });
+    h += '</div></div><div id="qybody">' + queryBodyHtml() + '</div></section>';
+    return h;
+  }
+  function queryBodyHtml() {
+    var cr = cmpRange(), has = !!cr && cr.to >= DATA.first, qm = S.qmerge !== false, h = '';
+    var q = C.queryTop(DATA, S.from, S.to, qm), qp = has ? C.queryTop(DATA, cr.from, cr.to, qm) : null;
+    if (!q.span.first) return '<p class="note pad">검색어 데이터가 없습니다. 데이터 관리에 네이버 검색어 파일(query_)을 올려 주세요.</p>';
+    var qPrev = {}; if (qp) qp.list.forEach(function (o) { qPrev[o.key] = o; });
+    var gPrev = {}; if (qp) qp.groups.forEach(function (g) { gPrev[g.name] = g; });
+    var cov = q.span.last < S.to || q.span.first > S.from;
+    h += '<p class="note pad">브랜드 검색(검색어에 "톰토미" 포함) <b>' + n0(q.brand.visits) + '</b>회, 방문의 <b>' + pctOf(q.brand.visits, q.tot.visits) + '</b> (결제 ' + n0(q.brand.orders) + '건), 일반 검색 ' + n0(q.tot.visits - q.brand.visits) + '회 (결제 ' + n0(q.tot.orders - q.brand.orders) + '건)' + (qp && qp.tot.visits ? '. 이전 기간 브랜드 비중 ' + pctOf(qp.brand.visits, qp.tot.visits) : '') + (cov ? '<br><span class="warn">검색어 데이터는 ' + dot(q.span.first) + ' ~ ' + dot(q.span.last) + '만 있어 조회 기간 일부가 비어 있음</span>' : '') + '</p>';
+    // 묶음 요약
+    h += '<div class="scroll"><table class="tbl"><thead><tr><th scope="col" class="l">검색어 묶음</th><th scope="col" class="r">검색어 수</th><th scope="col" class="r">방문</th><th scope="col" class="r">비중</th><th scope="col" class="r">결제</th><th scope="col" class="r">전환율</th><th scope="col" class="r">결제금액</th>' + (has ? '<th scope="col" class="r">방문 증감</th>' : '') + '</tr></thead><tbody>';
+    q.groups.forEach(function (g) {
+      var pv = gPrev[g.name];
+      h += '<tr' + (S.qgrp === g.name ? ' class="on"' : '') + '><th scope="row"><button type="button" class="linkbtn" data-act="qgrp" data-key="' + esc(S.qgrp === g.name ? '' : g.name) + '">' + esc(g.name) + '</button></th><td class="r num">' + n0(g.n) + '</td><td class="r num b">' + n0(g.visits) + '</td><td class="r num">' + pctOf(g.visits, q.tot.visits) + '</td><td class="r num">' + n0(g.orders) + '</td><td class="r num">' + pctOf(g.orders, g.visits) + '</td><td class="r num">' + n0(g.rev) + '</td>' + (has ? '<td class="r num">' + (pv ? grow(g.visits, pv.visits) : '-') + '</td>' : '') + '</tr>';
+    });
+    h += '</tbody></table></div>';
+    // 검색어 표 (찾기, 묶음 거르기)
+    var term = String(S.qyq || '').replace(/\s+/g, '').toLowerCase();
+    var fl = q.list.filter(function (o) { return (!S.qgrp || o.group === S.qgrp) && (!term || o.variants.some(function (v) { return v.replace(/\s+/g, '').toLowerCase().indexOf(term) >= 0; })); });
+    var fs = fl.reduce(function (a, o) { a.v += o.visits; a.o += o.orders; return a; }, { v: 0, o: 0 });
+    var qList = tsSort('qy', fl, function (o, k) { return k === 'cvr' ? C.ratio(o.orders, o.visits) : k === 'share' ? o.visits : o[k]; });
+    var qpg = pageOf(qList, 10, 'qpage');
+    h += '<div class="card-h pad"><h3>검색어' + (S.qgrp || term ? ' <small>(' + [S.qgrp, term ? '"' + esc(S.qyq) + '"' : ''].filter(Boolean).join(', ') + ' ' + n0(fl.length) + '개, 방문 ' + n0(fs.v) + ', 결제 ' + n0(fs.o) + ')</small>' : '') + '</h3></div>';
+    h += '<div class="scroll"><table class="tbl wrap"><thead><tr><th scope="col" class="l">검색어</th><th scope="col" class="l">묶음</th>' + tsTh('qy', 'visits', '방문') + tsTh('qy', 'share', '비중') + tsTh('qy', 'orders', '결제') + tsTh('qy', 'cvr', '전환율') + tsTh('qy', 'rev', '결제금액') + (has ? '<th scope="col" class="r">방문 증감</th>' : '') + '</tr></thead><tbody>';
+    if (!qpg.rows.length) h += '<tr><td colspan="' + (has ? 8 : 7) + '" class="none">조건에 맞는 검색어가 없습니다.</td></tr>';
+    qpg.rows.forEach(function (o) {
+      var pv = qPrev[o.key];
+      h += '<tr><th scope="row">' + esc(o.q) + (o.variants.length > 1 ? '<br><small>' + esc(o.variants.slice(1).join(', ')) + ' 포함</small>' : '') + (o.brand ? ' <span class="mtag">브랜드</span>' : '') + '</th><td><small>' + esc(o.group) + '</small></td><td class="r num b">' + n0(o.visits) + '</td><td class="r num">' + pctOf(o.visits, q.tot.visits) + '</td><td class="r num">' + n0(o.orders) + '</td><td class="r num">' + pctOf(o.orders, o.visits) + '</td><td class="r num">' + n0(o.rev) + '</td>' + (has ? '<td class="r num">' + (pv ? grow(o.visits, pv.visits) : '<small>새 검색어</small>') + '</td>' : '') + '</tr>';
+    });
+    h += '</tbody></table>' + pagerHtml(qpg, true) + '</div>';
+    // 시기별 히트맵
+    var byG = S.qview === 'grp', qu = S.unit === 'auto' ? C.autoUnit(S.from, S.to) : S.unit, qdays = C.dayDiff(S.from, S.to) + 1, qwide = false;
+    if (qu === 'day' && qdays > 62) { qu = 'week'; qwide = true; } // 일 단위 칸이 너무 많아지면 주로
+    if (qu === 'week' && qdays > 400) { qu = 'month'; qwide = true; }
+    var rowsDef = byG ? q.groups.map(function (g) { return { key: g.name, q: g.name, visits: g.visits }; }) : fl.slice().sort(function (a, b) { return b.visits - a.visits; }).slice(0, S.qtopn || 15);
+    var QT = C.queryTrend(DATA, S.from, S.to, qu, rowsDef.map(function (o) { return o.key; }), qm, byG);
+    var qmax = 0; rowsDef.forEach(function (o) { QT.rows[o.key].forEach(function (c) { if (c.visits > qmax) qmax = c.visits; }); });
+    h += '<div class="card-h pad"><h3>시기별 검색어</h3><span class="hint">' + (byG ? '묶음별' : '상위 ' + rowsDef.length + '개 검색어' + (S.qgrp || term ? ' (거른 결과 안에서)' : '')) + ', ' + UNIT_NAME[qu] + '별 방문, 진할수록 많음' + (qwide ? ' (기간이 길어 ' + UNIT_NAME[qu] + ' 단위로 묶음)' : '') + '</span><div class="units">';
+    [['kw', '검색어별'], ['grp', '묶음별']].forEach(function (u) { h += '<button type="button" class="chip" data-act="qview" data-key="' + u[0] + '" aria-pressed="' + ((S.qview || 'kw') === u[0]) + '">' + u[1] + '</button>'; });
+    h += '</div><div class="units">';
+    [['auto', '자동'], ['day', '일'], ['week', '주'], ['month', '월']].forEach(function (u) { h += '<button type="button" class="chip" data-act="unit" data-key="' + u[0] + '" aria-pressed="' + (S.unit === u[0]) + '">' + u[1] + '</button>'; });
+    h += '</div>' + (byG ? '' : '<div class="units">' + [15, 30].map(function (n) { return '<button type="button" class="chip" data-act="qtopn" data-key="' + n + '" aria-pressed="' + ((S.qtopn || 15) === n) + '">상위 ' + n + '개</button>'; }).join('') + '</div>') + '</div>';
+    h += '<div class="scroll"><table class="tbl qheat"><thead><tr><th scope="col" class="l qh-name">' + (byG ? '묶음' : '검색어') + '</th>';
+    QT.buckets.forEach(function (b) { h += '<th scope="col" class="r">' + (qu === 'month' ? esc(b.key.slice(2).replace('-', '.')) : mdot(b.from) + (qu === 'week' ? '~' : '')) + '</th>'; });
+    h += '<th scope="col" class="r">합계</th></tr></thead><tbody>';
+    if (!rowsDef.length) h += '<tr><td colspan="' + (QT.buckets.length + 2) + '" class="none">보여줄 검색어가 없습니다.</td></tr>';
+    rowsDef.forEach(function (o) {
+      h += '<tr><th scope="row" class="qh-name">' + esc(o.q) + '</th>';
+      QT.rows[o.key].forEach(function (c, i) {
+        var a = qmax > 0 ? c.visits / qmax : 0, b = QT.buckets[i];
+        h += '<td class="r num qcell" style="background:rgba(79,70,229,' + (c.visits ? (0.08 + a * 0.72).toFixed(2) : 0) + ');' + (a > 0.55 ? 'color:#fff;' : '') + '" title="' + esc(o.q + ' ' + (b.from === b.to ? dot(b.from) : dot(b.from) + ' ~ ' + dot(b.to)) + ': 방문 ' + c.visits + ', 결제 ' + c.orders) + '">' + (c.visits ? n0(c.visits) : '') + '</td>';
+      });
+      h += '<td class="r num b">' + n0(o.visits) + '</td></tr>';
+    });
+    h += '<tr class="sum"><th scope="row" class="qh-name">전체 검색 유입</th>';
+    QT.tot.forEach(function (v) { h += '<td class="r num">' + (v ? n0(v) : '') + '</td>'; });
+    h += '<td class="r num b">' + n0(q.tot.visits) + '</td></tr></tbody></table></div>';
+    h += '<p class="note pad">묶음은 검색어에 든 단어로 자동 분류 (예: "퍼즐" → 퍼즐, "스티커" → 스티커북). 한 검색어는 앞쪽 묶음 하나에만 들어감. ' + (qm ? '띄어쓰기만 다른 검색어는 합쳐서 보여줌. ' : '') + '칸에 마우스를 올리면 기간과 결제 건수가 보임. 시즌 비교는 조회 기간을 길게 잡고 주나 월로 보면 편함</p>';
+    return h;
+  }
   function viewCustomers() {
     var h = '', cr = cmpRange(), has = !!cr, tspan = (function () { var f = '', l = ''; DATA.traffic.forEach(function (e) { if (!f || e.d < f) f = e.d; if (e.d > l) l = e.d; }); return { first: f, last: l }; })();
     if (!tspan.first) return h + '<section class="card"><p class="note">아직 유입 데이터(visit 파일)가 없습니다.</p></section>';
@@ -1517,17 +1587,9 @@
     h += '</tbody></table>' + pagerHtml(pg, true) + '</div>';
     h += '<p class="note pad">판매 페이지 방문을 품목코드로 연결했습니다. 한 페이지의 주문 수량 중 한 품목이 80% 이상이면 그 품목으로 보고(예: 위인 SET 페이지 → SOMD-0020), 여러 품목이 고르게 팔리는 페이지(예: 스티커북 택1)는 방문을 품목별로 나눌 수 없어 "여러 품목"으로 따로 보여줍니다.</p></section>';
 
-    // 보관 데이터 (네이버 개편으로 수집 중단)
-    var q = C.queryTop(DATA), cd = C.custDemo(DATA);
+    h += queryCardHtml();
+    var cd = C.custDemo(DATA);
     h += '<div class="row">';
-    h += '<section class="card grow1 flush" aria-label="검색어 보관 데이터"><div class="card-h pad"><h2>검색어 순위</h2><span class="tag">보관 데이터</span></div>';
-    h += '<p class="note pad">' + (q.span.first ? dot(q.span.first) + ' ~ ' + dot(q.span.last) + ' 전체 합계. 네이버 대시보드 개편으로 검색어 유입 기능이 없어져 이후 데이터는 없습니다. 조회 기간과 상관없이 보관 기간 전체를 보여줍니다.' : '보관된 검색어 데이터가 없습니다.') + '</p>';
-    if (q.list.length) {
-      h += '<div class="scroll"><table class="tbl"><thead><tr><th scope="col">검색어</th><th scope="col" class="r">방문</th><th scope="col" class="r">주문</th><th scope="col" class="r">결제금액</th></tr></thead><tbody>';
-      q.list.slice(0, 20).forEach(function (o) { h += '<tr><th scope="row">' + esc(o.q) + '</th><td class="r num b">' + n0(o.visits) + '</td><td class="r num">' + n0(o.orders) + '</td><td class="r num">' + n0(o.rev) + '</td></tr>'; });
-      h += '</tbody></table></div>';
-    }
-    h += '</section>';
     h += '<section class="card grow1 flush" aria-label="고객 보관 데이터"><div class="card-h pad"><h2>성별, 나이별 방문 고객</h2><span class="tag">보관 데이터</span></div>';
     h += '<p class="note pad">' + (cd.span.first ? dot(cd.span.first) + ' 주 ~ ' + dot(cd.span.last) + ' 주 합계. 7월 이후 데이터는 없습니다.' : '보관된 고객 데이터가 없습니다.') + '</p>';
     if (cd.list.length) {
@@ -1650,7 +1712,18 @@
           }
           if (!type) { item.err = '어떤 파일인지 알 수 없습니다 (파일 이름을 확인해 주세요)'; return; }
           if (type === 'skuMap') { item.err = '옵션 매핑표는 이 화면 아래쪽 [옵션 매핑표] 칸의 [매핑표 올리기]로 올려 주세요'; return; }
-          if (!root.TTParse.SUPPORTED[type]) { item.err = '이제 받지 않는 파일입니다 (상품성과, 검색어, 고객 파일은 네이버 개편으로 더 이상 쓰지 않습니다)'; return; }
+          if (type === 'naverQuery') { // 검색어 유입 (2026-12 네이버 다시 제공)
+            var qr = root.TTAdDetail.query(root.XLSX.read(buf, { type: 'array', raw: true }));
+            if (!qr || !qr.length) { item.err = '검색어 파일 양식이 달라 읽지 못했습니다'; return; }
+            var qd = {}; qr.forEach(function (e) { qd[e.d] = 1; });
+            DB.naverQuery = (DB.naverQuery || []).filter(function (e) { return !qd[e.d]; }).concat(qr); // 파일에 나온 날짜는 새로 씀
+            item.keys = Object.keys(qd).map(function (d) { P.touched['naverQuery|' + d] = 1; return 'naverQuery|' + d; });
+            var qds = Object.keys(qd).sort(), qv = qr.reduce(function (a, e) { return a + e.visits; }, 0), qn = {}; qr.forEach(function (e) { qn[e.query] = 1; });
+            item.type = 'naverQuery'; item.label = '네이버 검색어 유입 (query_)'; item.ok = true;
+            item.notes = ['검색어 ' + Object.keys(qn).length + '개, 방문 ' + n0(qv) + ' (' + qds[0] + ' ~ ' + qds[qds.length - 1] + ')'];
+            return;
+          }
+          if (!root.TTParse.SUPPORTED[type]) { item.err = '이제 받지 않는 파일입니다 (상품성과, 고객 파일은 네이버 개편으로 더 이상 쓰지 않습니다)'; return; }
           var before = Object.keys(P.touched).length, nb = P.notes.length, ok;
           try {
             if (/\.csv$/i.test(name)) {
@@ -1754,7 +1827,7 @@
     var h = '';
     // 파일 올리기
     h += '<section class="card" aria-label="파일 올리기"><div class="card-h"><h2>파일 올리기</h2><span class="hint">여러 개를 한 번에 올려도 됩니다. 저장 전에 무엇이 바뀌는지 먼저 보여줍니다</span></div>';
-    h += '<label class="drop" data-drop="1"><input type="file" multiple accept=".xlsx,.csv" data-act="upfiles" hidden><b>' + (UP.busy ? '읽는 중…' : '여기로 파일을 끌어다 놓거나 눌러서 고르기') + '</b><span>받는 파일: ' + Object.keys(root.TTParse.SUPPORTED).map(function (k) { return root.TTParse.SUPPORTED[k]; }).join(', ') + ', 카카오 선물하기 주문 내역 (엑셀), 네이버 소재 목록</span></label>';
+    h += '<label class="drop" data-drop="1"><input type="file" multiple accept=".xlsx,.csv" data-act="upfiles" hidden><b>' + (UP.busy ? '읽는 중…' : '여기로 파일을 끌어다 놓거나 눌러서 고르기') + '</b><span>받는 파일: ' + Object.keys(root.TTParse.SUPPORTED).map(function (k) { return root.TTParse.SUPPORTED[k]; }).join(', ') + ', 네이버 검색어 (query_), 카카오 선물하기 주문 내역 (엑셀), 네이버 소재 목록, 택배 송장별 정산, 네이버 정산 수수료 상세</span></label>';
     if (UP.msg) h += '<p class="note"><b>' + esc(UP.msg) + '</b></p>';
     var pl = UP.plan;
     if (pl) {
@@ -2544,7 +2617,7 @@
    */
   var RS = { name: '', bk: null, cloud: null, diff: null, err: '', msg: '', busy: '', mode: 'fill', ch: '', from: '', to: '', open: '', confirm: '' };
   var RS_SKIP = { other: 1, roi: 1 }; // roi는 v5 백업에만 있던 화면 설정 // 기타몰은 구글 시트가 원본이라 클라우드로 되돌리지 않는다
-  var RS_NAME = { promo: '프로모션', itemInfo: '상품 가격', itemImg: '상품 이미지', skuMap: '옵션 매핑표', skuCost: '원가표', slackConfig: '슬랙 웹훅', naverAdCreative: '네이버 소재 목록', naverQuery: '검색어 (보관 데이터)', naverCustNew: '고객 (보관 데이터)', naverCustDemo: '고객 연령/성별 (보관 데이터)', feedback: '제보', supply: '소모품, 비품', supplyImg: '소모품, 비품 이미지', metaAdImg: '메타 소재 이미지', metaAdStat: '메타 소재 최근 7일 빈도', uiConfig: '화면 편집, 기준값 설정', kakaoMap: '카카오 상품 연결', otherSale: '기타몰 매출 입력' };
+  var RS_NAME = { promo: '프로모션', itemInfo: '상품 가격', itemImg: '상품 이미지', skuMap: '옵션 매핑표', skuCost: '원가표', slackConfig: '슬랙 웹훅', naverAdCreative: '네이버 소재 목록', naverQuery: '네이버 검색어 유입', naverCustNew: '고객 (보관 데이터)', naverCustDemo: '고객 연령/성별 (보관 데이터)', feedback: '제보', supply: '소모품, 비품', supplyImg: '소모품, 비품 이미지', metaAdImg: '메타 소재 이미지', metaAdStat: '메타 소재 최근 7일 빈도', uiConfig: '화면 편집, 기준값 설정', kakaoMap: '카카오 상품 연결', otherSale: '기타몰 매출 입력' };
   function rsName(ch) { return RS_NAME[ch] || CH_LABEL[ch] || ch; }
   function rsIsDate(k) { return /^\d{4}-\d{2}-\d{2}$/.test(k); }
   function rsInRange(k) { if (!rsIsDate(k)) return true; return (!RS.from || k >= RS.from) && (!RS.to || k <= RS.to); } // 날짜가 아닌 줄(매핑표 등)은 범위와 상관없이 고른 종류면 대상
@@ -3731,7 +3804,7 @@
     else if (act === 'stag') { S.stag = key; S.sapage = 0; }
     else if (act === 'sselclear') S.ssel = [];
     else if (act === 'msort') { S.msort = key; S.mapage = 0; }
-    else if (act === 'tsort') { var tb = key.split('|')[0], tk = key.split('|')[1]; if (!S.ts) S.ts = {}; var cur = S.ts[tb]; S.ts[tb] = !cur || cur.k !== tk ? { k: tk, dir: 'desc' } : cur.dir === 'desc' ? { k: tk, dir: 'asc' } : null; S.page = 0; S.adpage = 0; S.mapage = 0; S.atpage = 0; S.pfpage = 0; S.ipage = 0; }
+    else if (act === 'tsort') { var tb = key.split('|')[0], tk = key.split('|')[1]; if (!S.ts) S.ts = {}; var cur = S.ts[tb]; S.ts[tb] = !cur || cur.k !== tk ? { k: tk, dir: 'desc' } : cur.dir === 'desc' ? { k: tk, dir: 'asc' } : null; S.page = 0; S.adpage = 0; S.mapage = 0; S.atpage = 0; S.pfpage = 0; S.ipage = 0; S.qpage = 0; }
     else if (act === 'mselclear') S.msel = [];
     else if (act === 'logall') S.logAll = !S.logAll;
     else if (act === 'kksave') { kakaoSave(); return; }
@@ -3747,6 +3820,10 @@
     else if (act === 'stdef') { if (!ST.form) ST.form = {}; ST.form[key] = String(C.OPT_DEFAULT[key]); ST.msg = '기본값을 넣었어요. [저장]을 눌러야 적용돼요.'; }
     else if (act === 'adcsv') { downloadAdsCsv(); return; }
     else if (act === 'unit') S.unit = key;
+    else if (act === 'qmerge') { S.qmerge = S.qmerge === false; S.qpage = 0; }
+    else if (act === 'qtopn') S.qtopn = +key || 15;
+    else if (act === 'qgrp') { S.qgrp = key || ''; S.qpage = 0; }
+    else if (act === 'qview') S.qview = key === 'grp' ? 'grp' : 'kw';
     else if (act === 'csv') { downloadCsv(); return; }
     else return;
     save(); render();
@@ -3777,7 +3854,7 @@
     if (el.matches('[data-pf]')) { if (PR.form) { PR.form[el.getAttribute('data-pf')] = el.value; if (el.tagName === 'SELECT') render(); } return; } // 글자 칸은 다시 그리지 않는다 (누르던 버튼이 사라지지 않게)
     if (!el.matches('input[data-act], select[data-act]')) return;
     var act = el.getAttribute('data-act'), v = el.value;
-    if (act === 'aiq' || act === 'pq' || act === 'plq' || act === 'iaq' || act === 'spq') return;
+    if (act === 'aiq' || act === 'pq' || act === 'plq' || act === 'iaq' || act === 'spq' || act === 'qyq') return;
     if (act === 'hcrsize') { S.hcrSize = +v; S.hcrpage = 0; render(); return; }
     if (act === 'psize') { S.psize = PSIZES.indexOf(+v) >= 0 ? +v : 10; PFIELDS.forEach(function (f) { S[f] = 0; }); save(); render(); return; } // 검색칸에서 포커스가 빠질 때 목록을 다시 그리면 누르던 결과가 사라져 클릭이 무시된다
     if (act === 'mpsq' || act === 'mpq') return; // 매핑 검색칸도 input 이벤트로만 받는다 (포커스가 빠질 때 다시 그리면 누르던 후보가 사라진다)
@@ -3832,6 +3909,7 @@
     if (el.matches('input[data-act="mpsq"]')) { if (MP.ed) { MP.ed.sq = el.value; var mg = document.getElementById('mpsug'); if (mg) { mg.innerHTML = mpSug(); mg.hidden = !el.value.trim(); } } return; }
     if (el.matches('[data-mpq]')) { if (MP.ed) { var pi = MP.ed.parts[+el.getAttribute('data-mpq')]; if (pi) pi.q = +el.value; } return; }
     if (el.matches('input[data-act="mpq"]')) { MP.q = el.value; S.mpage = 0; MP.ed = null; MP.delAsk = ''; var mt = document.getElementById('mptbl'); if (mt) mt.innerHTML = mpTableHtml(); return; }
+    if (el.matches('input[data-act="qyq"]')) { S.qyq = el.value; S.qpage = 0; var qb = document.getElementById('qybody'); if (qb) qb.innerHTML = queryBodyHtml(); return; }
     if (el.matches('input[data-act="iaq"]')) { IA.q = el.value; S.ipage = 0; IA.edit = ''; IA.form = null; IA.hist = ''; var it = document.getElementById('iatbl'); if (it) it.innerHTML = iaTableHtml(); return; }
     if (el.matches('[data-pl]')) { if (el.tagName === 'INPUT' && el.type === 'text') { PL[el.getAttribute('data-pl')] = el.value; var po = document.getElementById('plout'); if (po) po.innerHTML = planOutHtml(); } return; }
     if (el.matches('input[data-act="plq"]')) { PL.q = el.value; var pls = document.getElementById('plsug'); if (pls) { pls.innerHTML = planSuggest(); pls.hidden = !PL.q.trim(); } return; }
