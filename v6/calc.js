@@ -1414,13 +1414,12 @@
   function queryTrend(data, from, to, unit, keys, merge) {
     var B = trendBuckets(from, to, unit), idx = {}, want = {};
     keys.forEach(function (k) { want[k] = 1; });
-    B.forEach(function (b, i) { idx[b.key] = i; });
+    var dayIdx = {}; B.forEach(function (b, i) { idx[b.key] = i; for (var d = b.from; d <= b.to; d = addDays(d, 1)) dayIdx[d] = i; }); // 날짜 → 칸 번호 (검색어 줄이 많아도 한 번씩만 봄)
     var M = {}; keys.forEach(function (k) { M[k] = B.map(function () { return { visits: 0, orders: 0 }; }); });
     var tot = B.map(function () { return 0; });
     data.query.forEach(function (e) {
       if (!inRange(e.d, from, to)) return;
-      var bi = -1; for (var i = 0; i < B.length; i++) { if (e.d >= B[i].from && e.d <= B[i].to) { bi = i; break; } }
-      if (bi < 0) return;
+      var bi = dayIdx[e.d]; if (bi === undefined) return;
       tot[bi] += e.visits;
       var k = qKey(e.q, merge); if (!want[k]) return;
       M[k][bi].visits += e.visits; M[k][bi].orders += e.orders;

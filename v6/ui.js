@@ -1538,9 +1538,12 @@
     h += '</section>';
     // 시기별 검색어: 상위 검색어 × 일/주/월 (어느 시즌에 어떤 검색어로 들어오는지)
     if (q.list.length) {
-      var qu = S.unit === 'auto' ? C.autoUnit(S.from, S.to) : S.unit, qtop = q.list.slice(0, S.qtopn || 15), QT = C.queryTrend(DATA, S.from, S.to, qu, qtop.map(function (o) { return o.key; }), qm);
+      var qu = S.unit === 'auto' ? C.autoUnit(S.from, S.to) : S.unit, qdays = C.dayDiff(S.from, S.to) + 1, qwide = false;
+      if (qu === 'day' && qdays > 62) { qu = 'week'; qwide = true; } // 일 단위 칸이 너무 많아지면 주로
+      if (qu === 'week' && qdays > 400) { qu = 'month'; qwide = true; }
+      var qtop = q.list.slice(0, S.qtopn || 15), QT = C.queryTrend(DATA, S.from, S.to, qu, qtop.map(function (o) { return o.key; }), qm);
       var qmax = 0; qtop.forEach(function (o) { QT.rows[o.key].forEach(function (c) { if (c.visits > qmax) qmax = c.visits; }); });
-      h += '<section class="card flush" aria-label="시기별 검색어"><div class="card-h pad"><h2>시기별 검색어</h2><span class="hint">상위 ' + qtop.length + '개 검색어의 ' + UNIT_NAME[qu] + '별 방문, 진할수록 많음</span><div class="units">';
+      h += '<section class="card flush" aria-label="시기별 검색어"><div class="card-h pad"><h2>시기별 검색어</h2><span class="hint">상위 ' + qtop.length + '개 검색어의 ' + UNIT_NAME[qu] + '별 방문, 진할수록 많음' + (qwide ? ' (기간이 길어 ' + UNIT_NAME[qu] + ' 단위로 묶음)' : '') + '</span><div class="units">';
       [['auto', '자동'], ['day', '일'], ['week', '주'], ['month', '월']].forEach(function (u) { h += '<button type="button" class="chip" data-act="unit" data-key="' + u[0] + '" aria-pressed="' + (S.unit === u[0]) + '">' + u[1] + '</button>'; });
       h += '</div><div class="units">';
       [15, 30].forEach(function (n) { h += '<button type="button" class="chip" data-act="qtopn" data-key="' + n + '" aria-pressed="' + ((S.qtopn || 15) === n) + '">상위 ' + n + '개</button>'; });
