@@ -499,9 +499,8 @@
   // 화면의 표와 같은 내용을 CSV로 내려받는다 (엑셀에서 바로 열림)
   // 2026-12-21: CSV는 그래프 단위(자동이면 기간 길 때 주/월)와 상관없이 늘 하루 한 줄 (예영: 1년 받으면 주별로 나와 날짜가 빠진 줄 알았음)
   function dailyModel(fn) { var su = S.unit; S.unit = 'day'; try { return fn(); } finally { S.unit = su; } }
-  function downloadCsv() {
+  function salesDailyRows() {
     var M = dailyModel(salesModel), ch = S.ch, lines = [];
-    function q(v) { v = String(v === null || v === undefined ? '' : v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
     if (ch === 'other') {
       lines.push(['날짜', '마켓', '상품', '품번', '수량', '매출']);
       C.otherRows(DATA, S.from, S.to).forEach(function (e) { lines.push([e.d, e.market, e.product, e.code, e.qty, e.amount]); });
@@ -511,6 +510,11 @@
       M.rows.forEach(function (o) { lines.push((M.unit === 'day' ? [o.key] : [o.from, o.to]).concat(cols.map(function (c) { return Math.round(o[c[1]]); }))); });
       lines.push((M.unit === 'day' ? ['합계'] : ['합계', '']).concat(cols.map(function (c) { return Math.round(M.t[c[1]]); })));
     }
+    return lines;
+  }
+  function downloadCsv() {
+    var ch = S.ch, lines = salesDailyRows();
+    function q(v) { v = String(v === null || v === undefined ? '' : v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
     var csv = '﻿' + lines.map(function (r) { return r.map(q).join(','); }).join('\r\n');
     var a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
@@ -1085,13 +1089,17 @@
     T.camps.forEach(function (c) { row(c.name, '', null, c.m); c.groups.forEach(function (g) { row(c.name, g.name, null, g.m); g.items.forEach(function (it) { row(c.name, g.name, it, it.m); }); }); });
     saveCsv(lines, 'tomtomi_adtree_' + md + (md === 'coupang' ? '_' + S.acBasis : '') + '_' + S.from + '_' + S.to + '.csv');
   }
-  function downloadAdsCsv() {
+  function adsDailyRows() {
     var M = dailyModel(adsModel), cols = adsColumns(S.ad), lines = [];
-    function q(v) { v = String(v === null || v === undefined ? '' : v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
     function val(c, o) { var v = c[1](o); if (v === null) return ''; return c[2] === 'p' ? (v * 100).toFixed(2) + '%' : c[2] === 'r' ? Math.round(v * 100) + '%' : Math.round(v); }
     lines.push((M.unit === 'day' ? ['날짜'] : ['기간 시작', '기간 끝']).concat(cols.map(function (c) { return c[0]; })));
     M.rows.forEach(function (o) { lines.push((M.unit === 'day' ? [o.key] : [o.from, o.to]).concat(cols.map(function (c) { return val(c, o); }))); });
     lines.push((M.unit === 'day' ? ['합계'] : ['합계', '']).concat(cols.map(function (c) { return val(c, M.t); })));
+    return lines;
+  }
+  function downloadAdsCsv() {
+    var lines = adsDailyRows();
+    function q(v) { v = String(v === null || v === undefined ? '' : v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
     var a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob(['﻿' + lines.map(function (r) { return r.map(q).join(','); }).join('\r\n')], { type: 'text/csv;charset=utf-8' }));
     a.download = 'tomtomi_ads_' + S.ad + '_일별_' + S.from + '_' + S.to + '.csv';
@@ -3335,7 +3343,7 @@
    * 지금 보는 메뉴를 "모든 줄, 다 펼친 상태"로 한 번 더 그린 뒤, 그 안의 요약 칸과 표를 시트로 옮긴다.
    * 화면과 같은 계산을 그대로 쓰므로 화면 숫자와 엑셀 숫자가 달라질 수 없다. 표 하나 = 시트 하나.
    */
-  var EXPORTABLE = { home: 1, sales: 1, ads: 1, products: 1, customers: 1, promo: 1, itemadmin: 1, supply: 1, othersale: 1 }, XMSG = '';
+  var EXPORTABLE = { home: 1, sales: 1, ads: 1, products: 1, customers: 1, promo: 1, profit: 1, itemadmin: 1, supply: 1, othersale: 1 }, XMSG = '';
   function xText(el) { return el.textContent.replace(/[▸▾]/g, '').replace(/\s+/g, ' ').trim(); }
   function xVal(t) { // 쉼표 숫자는 숫자로, 나머지(날짜, %, 코드)는 글자 그대로
     if (/^[+-]?\d{1,3}(,\d{3})+(\.\d+)?$/.test(t) || /^[+-]?\d+(\.\d+)?$/.test(t) && !/^0\d/.test(t) && t.length < 12) return parseFloat(t.replace(/[,+]/g, ''));
@@ -3383,41 +3391,60 @@
     if (n === 0) rows.push(['이 기간에 판매가 없습니다']);
     return { name: '일자별 품목', rows: rows };
   }
-  function exportView() {
+  // 전체 메뉴 엑셀 (2026-12-21 예영 요청, v5에 있던 기능): 아래 메뉴를 한 파일에 메뉴별 시트로. 메뉴 안 탭(매출 채널, 광고 채널 등)은 지금 고른 탭 기준
+  var ALLX = ['home', 'sales', 'ads', 'products', 'customers', 'promo', 'profit'];
+  function exportView(all) {
     var cur = VIEWS.filter(function (v) { return v.id === S.view; })[0] || VIEWS[0];
-    if (!EXPORTABLE[cur.id] || XMSG === '만드는 중…') return;
+    if ((!all && !EXPORTABLE[cur.id]) || XMSG === '만드는 중…') return;
     XMSG = '만드는 중…'; render();
     loadXlsx().then(function () {
-      var X = root.XLSX, wb = X.utils.book_new(), box = document.createElement('div'), used = {}, html;
-      EXPORT_ALL = true; try { html = viewHtml(cur); } finally { EXPORT_ALL = false; }
-      box.innerHTML = html;
+      var X = root.XLSX, wb = X.utils.book_new(), used = {}, list = all ? VIEWS.filter(function (v) { return ALLX.indexOf(v.id) >= 0; }) : [cur];
       function sheetName(n) { n = String(n || '표').replace(/[\\\/\?\*\[\]:]/g, ' ').trim().slice(0, 28) || '표'; var b = n, i = 2; while (used[n]) n = b.slice(0, 25) + ' ' + (i++); used[n] = 1; return n; }
       function add(name, rows, widths) { var ws = X.utils.aoa_to_sheet(rows); ws['!cols'] = (widths || rows[0] || []).map(function (c, i) { var w = 8; rows.forEach(function (r) { var l = String(r[i] === undefined || r[i] === null ? '' : r[i]).length; if (l > w) w = l; }); return { wch: Math.min(60, w * 1.6 + 2) }; }); X.utils.book_append_sheet(wb, ws, sheetName(name)); }
-      // 1) 요약 시트: 어떤 화면, 어떤 기간인지 + 요약 칸
-      var cr = cmpRange(), info = [['메뉴', cur.label], ['데이터 기준일', DATA.last], ['받은 시각', new Date().toLocaleString('ko-KR')]];
-      if (cur.id !== 'promo' && cur.id !== 'itemadmin' && cur.id !== 'supply' && cur.id !== 'othersale') { info.push(['조회 기간', S.from + ' ~ ' + S.to, (C.dayDiff(S.from, S.to) + 1) + '일']); info.push(['비교 기간', cr ? cr.from + ' ~ ' + cr.to : '없음', cr ? (C.dayDiff(cr.from, cr.to) + 1) + '일' : '']); }
-      var on = [].map.call(box.querySelectorAll('[role="tab"][aria-selected="true"], .viewtoggle [aria-pressed="true"]'), xText).filter(Boolean);
-      if (on.length) info.push(['보는 방식', on.join(' / ')]);
-      var cur2 = box.querySelector('.aicur b'); if (cur2) info.push(['품목', xText(cur2)]);
-      info.push([]); info.push(['항목', '값', '설명']);
-      [].forEach.call(box.querySelectorAll('.cell, .kpi'), function (c) { var l = c.querySelector('.lab'), v = c.querySelector('.val'); if (!l || !v) return; var rest = [].filter.call(c.children, function (x) { return x !== l && x !== v; }).map(xText).filter(Boolean).join(' '); info.push([xText(l), xVal(xText(v).replace(/원$/, '')), rest]); });
-      add('요약', info, [0, 0, 0]);
-      // 2) 표마다 시트 하나
-      [].forEach.call(box.querySelectorAll('table'), function (t) {
-        [].forEach.call(t.querySelectorAll('button.chip, input, small.zero'), function (b) { b.parentNode.removeChild(b); });
-        var sec = t.closest('section'), name = sec ? (sec.getAttribute('aria-label') || (sec.querySelector('h2') ? xText(sec.querySelector('h2')) : '')) : '';
-        var rows = [].map.call(t.querySelectorAll('tr'), function (tr) {
-          var out = []; [].forEach.call(tr.children, function (td) { var v = td.tagName === 'TH' && tr.parentNode.tagName === 'THEAD' ? xText(td) : xVal(xText(td)); out.push(v); for (var k = 1; k < (td.colSpan || 1); k++) out.push(''); });
-          var lv = /\blv3\b/.test(tr.className) ? '      └ ' : /\blv2\b/.test(tr.className) ? '   └ ' : ''; // 펼친 줄은 들여쓰기로 단계 표시
-          if (lv && typeof out[0] === 'string') out[0] = lv + out[0];
-          return out;
-        }).filter(function (r) { return r.some(function (v) { return v !== ''; }); });
-        if (rows.length > 1) add(name, rows);
+      function noPeriod(id) { return id === 'promo' || id === 'itemadmin' || id === 'supply' || id === 'othersale'; }
+      // 1) 요약 시트: 어떤 화면, 어떤 기간인지 + 요약 칸 (전체 메뉴면 메뉴 칸을 앞에 붙여 한 시트에)
+      var cr = cmpRange(), info = [['메뉴', all ? '전체 메뉴 (' + list.map(function (v) { return v.label; }).join(', ') + ')' : cur.label], ['데이터 기준일', DATA.last], ['받은 시각', new Date().toLocaleString('ko-KR')]];
+      if (all || !noPeriod(cur.id)) { info.push(['조회 기간', S.from + ' ~ ' + S.to, (C.dayDiff(S.from, S.to) + 1) + '일']); info.push(['비교 기간', cr ? cr.from + ' ~ ' + cr.to : '없음', cr ? (C.dayDiff(cr.from, cr.to) + 1) + '일' : '']); }
+      if (all) info.push(['참고', '매출, 광고처럼 메뉴 안에 탭이 있는 곳은 받을 때 고른 탭 기준. 프로모션은 조회 기간과 상관없이 전체']);
+      var boxes = list.map(function (v) {
+        var box = document.createElement('div'), html;
+        EXPORT_ALL = true; try { html = viewHtml(v); } finally { EXPORT_ALL = false; }
+        box.innerHTML = html; return { v: v, box: box };
       });
-      // 3) 일자 × 채널 × 품목 (매출, 홈, 상품 화면): 날짜마다 품목별 수량과 매출을 한 줄씩
-      var cube = xCube(cur.id);
+      if (!all) {
+        var on = [].map.call(boxes[0].box.querySelectorAll('[role="tab"][aria-selected="true"], .viewtoggle [aria-pressed="true"]'), xText).filter(Boolean);
+        if (on.length) info.push(['보는 방식', on.join(' / ')]);
+        var cur2 = boxes[0].box.querySelector('.aicur b'); if (cur2) info.push(['품목', xText(cur2)]);
+      }
+      info.push([]); info.push(all ? ['메뉴', '항목', '값', '설명'] : ['항목', '값', '설명']);
+      boxes.forEach(function (b) {
+        [].forEach.call(b.box.querySelectorAll('.cell, .kpi'), function (c) { var l = c.querySelector('.lab'), v = c.querySelector('.val'); if (!l || !v) return; var rest = [].filter.call(c.children, function (x) { return x !== l && x !== v; }).map(xText).filter(Boolean).join(' '); var r = [xText(l), xVal(xText(v).replace(/원$/, '')), rest]; info.push(all ? [b.v.label].concat(r) : r); });
+      });
+      add('요약', info, all ? [0, 0, 0, 0] : [0, 0, 0]);
+      // 2) 표마다 시트 하나 (전체 메뉴면 시트 이름 앞에 메뉴 이름)
+      boxes.forEach(function (b) {
+        [].forEach.call(b.box.querySelectorAll('table'), function (t) {
+          [].forEach.call(t.querySelectorAll('button.chip, input, small.zero'), function (x) { x.parentNode.removeChild(x); });
+          var sec = t.closest('section'), name = sec ? (sec.getAttribute('aria-label') || (sec.querySelector('h2') ? xText(sec.querySelector('h2')) : '')) : '';
+          var rows = [].map.call(t.querySelectorAll('tr'), function (tr) {
+            var out = []; [].forEach.call(tr.children, function (td) { var v = td.tagName === 'TH' && tr.parentNode.tagName === 'THEAD' ? xText(td) : xVal(xText(td)); out.push(v); for (var k = 1; k < (td.colSpan || 1); k++) out.push(''); });
+            var lv = /\blv3\b/.test(tr.className) ? '      └ ' : /\blv2\b/.test(tr.className) ? '   └ ' : ''; // 펼친 줄은 들여쓰기로 단계 표시
+            if (lv && typeof out[0] === 'string') out[0] = lv + out[0];
+            return out;
+          }).filter(function (r) { return r.some(function (v) { return v !== ''; }); });
+          if (rows.length > 1) add((all ? b.v.label.replace(/[\/]/g, '') + '_' : '') + name, rows);
+        });
+      });
+      // 2-1) 매출, 광고는 하루 한 줄 시트도 (그래프 단위와 상관없이, CSV와 같은 내용)
+      boxes.forEach(function (b) {
+        var pre = all ? b.v.label + '_' : '';
+        if (b.v.id === 'sales') add(pre + '일별 (' + ((CHANNELS.filter(function (c) { return c[0] === S.ch; })[0] || [0, S.ch])[1]) + ')', salesDailyRows());
+        if (b.v.id === 'ads') add(pre + '일별 (' + ((MEDIA.filter(function (c) { return c[0] === S.ad; })[0] || [0, S.ad])[1]) + ')', adsDailyRows());
+      });
+      // 3) 일자 × 채널 × 품목 (매출, 홈, 상품 화면): 날짜마다 품목별 수량과 매출을 한 줄씩. 전체 메뉴면 모든 채널로 한 번
+      var cube = xCube(all ? 'home' : cur.id);
       if (cube) add(cube.name, cube.rows);
-      X.writeFile(wb, '톰토미_' + cur.label.replace(/[\/]/g, '_') + (cur.id === 'promo' || cur.id === 'itemadmin' || cur.id === 'supply' || cur.id === 'othersale' ? '_' + today() : '_' + S.from + '_' + S.to) + '.xlsx');
+      X.writeFile(wb, '톰토미_' + (all ? '전체메뉴' : cur.label.replace(/[\/]/g, '_')) + (!all && noPeriod(cur.id) ? '_' + today() : '_' + S.from + '_' + S.to) + '.xlsx');
       XMSG = '받았습니다 (시트 ' + wb.SheetNames.length + '개)';
     }).catch(function (e) { XMSG = '만들지 못했습니다: ' + (e && e.message); }).then(function () { render(); setTimeout(function () { if (XMSG !== '만드는 중…') { XMSG = ''; render(); } }, 6000); });
   }
@@ -3668,7 +3695,7 @@
     h += '</div><div class="nav"><span class="nav-h">바로가기</span><a href="' + SNS_URL + '" target="_blank" rel="noopener">SNS 라이브러리<small>새 탭 ↗</small></a>';
     h += '</div><button type="button" class="fbbtn" data-act="fbopen">🐞 버그, 개선 제보하기</button>' + whoHtml() + '<div class="side-status"><b class="' + (ok ? 'ok' : 'chk') + '">' + (ok ? '데이터 정상' : '확인 필요') + '</b><span>네이버 판매 ' + mdot(hl.lastNaver) + '까지</span><span>주문 ' + mdot(hl.lastOrders) + '까지</span>' + (function () { var a = backupAge(); return a === null ? '<button type="button" class="bkwarn" data-act="view" data-key="data">이 브라우저 백업 기록 없음</button>' : a > C.opt().backupDays ? '<button type="button" class="bkwarn" data-act="view" data-key="data">백업한 지 ' + a + '일 지남</button>' : ''; })() + '</div></nav>';
     var canX = !!EXPORTABLE[cur.id];
-    h += '<main class="main"><header class="head"><div class="head-t"><h1>' + cur.label + '</h1><span>데이터 기준일 ' + dot(DATA.last) + '</span></div>' + '<div class="head-x">' + (isViewer() ? '<span class="rotag">열람 전용</span>' : '<button type="button" class="chip" data-act="edit" aria-pressed="' + !!S.edit + '">' + (S.edit ? '편집 끝내기' : '화면 편집') + '</button>') + (canX ? '<button type="button" class="chip" data-act="xall"' + (XMSG === '만드는 중…' ? ' disabled' : '') + '>지금 화면 전체를 엑셀로 받기</button>' + (XMSG ? '<small>' + esc(XMSG) + '</small>' : '') : '') + '</div></header>';
+    h += '<main class="main"><header class="head"><div class="head-t"><h1>' + cur.label + '</h1><span>데이터 기준일 ' + dot(DATA.last) + '</span></div>' + '<div class="head-x">' + (isViewer() ? '<span class="rotag">열람 전용</span>' : '<button type="button" class="chip" data-act="edit" aria-pressed="' + !!S.edit + '">' + (S.edit ? '편집 끝내기' : '화면 편집') + '</button>') + (canX ? '<button type="button" class="chip" data-act="xall"' + (XMSG === '만드는 중…' ? ' disabled' : '') + '>지금 화면 엑셀로 받기</button>' : '') + ('<button type="button" class="chip" data-act="xallmenu"' + (XMSG === '만드는 중…' ? ' disabled' : '') + ' title="홈, 매출, 광고, 상품, 고객/유입, 프로모션, 수익분석을 한 파일에 메뉴별 시트로">전체 메뉴 엑셀로 받기</button>' + (XMSG ? '<small>' + esc(XMSG) + '</small>' : '')) + '</div></header>';
     if (S.edit) h += '<div class="edbanner" role="status"><b>화면 편집 중</b><span>카드 위 ▲ ▼로 순서를 바꾸고 [숨기기]로 감춰요. 표는 [칸 고르기]로 칸을 끌 수 있어요. 왼쪽 메뉴도 같은 방법으로 바꿀 수 있어요. 바뀐 내용은 바로 저장돼요 (엑셀 받기는 늘 전부 나와요).</span><span class="edst">' + esc(LY.msg) + '</span><button type="button" class="chip" data-act="edreset">이 화면 처음 상태로</button><button type="button" class="btn" data-act="edit">완료</button></div>';
     if (cur.id !== 'data' && cur.id !== 'promo' && cur.id !== 'itemadmin' && cur.id !== 'feedback' && cur.id !== 'supply' && cur.id !== 'settings' && cur.id !== 'othersale') h += periodBar(); // 데이터 관리, 프로모션은 위의 조회 기간과 상관없음
     h += '<div id="vbody">' + viewHtml(cur) + '</div>';
@@ -3683,6 +3710,7 @@
     if (act === 'page') { var pf = el.getAttribute('data-field') || 'page'; S[pf] = (S[pf] || 0) + (key === 'older' ? 1 : -1); render(); return; }
     if (act === 'dsort') { S.dsort = key === 'old' ? 'old' : 'new'; PFIELDS.forEach(function (f) { S[f] = 0; }); save(); render(); return; }
     if (act === 'xall') { exportView(); return; }
+    if (act === 'xallmenu') { exportView(true); return; }
     if (act === 'adview') { S.adView = key; render(); return; }
     if (act === 'aipick') { S.aitem = key; S.aiq = ''; S.apage = 0; S.aopen = {}; save(); render(); return; }
     if (act === 'amd') { S.amd = key; S.apage = 0; S.aopen = {}; render(); return; }
