@@ -439,7 +439,7 @@
     h += '<div class="row">';
     // 일별 실적: 조회 기간과 상관없이 늘 데이터 기준일까지 최근 7일 (예영 요청 2026-12-10)
     var W = week7(), cols = salesColumns(ch), wlist = dateOrder(W.rows.slice().reverse());
-    h += '<section class="card grow3 flush" aria-label="최근 7일 일별 실적"><div class="card-h pad"><h2>최근 7일 일별 실적</h2><span class="hint">' + mdot(W.from) + ' ~ ' + mdot(W.to) + ', 조회 기간과 상관없이 늘 최근 7일</span><button type="button" class="chip" data-act="csv">조회 기간 엑셀로 받기 (CSV)</button></div><div class="scroll">';
+    h += '<section class="card grow3 flush" aria-label="최근 7일 일별 실적"><div class="card-h pad"><h2>최근 7일 일별 실적</h2><span class="hint">' + mdot(W.from) + ' ~ ' + mdot(W.to) + ', 조회 기간과 상관없이 늘 최근 7일</span><button type="button" class="chip" data-act="csv">조회 기간 일별 엑셀로 받기 (CSV)</button></div><div class="scroll">';
     h += '<table class="tbl"><thead><tr><th scope="col">날짜</th>';
     cols.forEach(function (c) { h += '<th scope="col" class="r">' + c[0] + '</th>'; });
     h += '</tr></thead><tbody>';
@@ -497,8 +497,10 @@
   }
 
   // 화면의 표와 같은 내용을 CSV로 내려받는다 (엑셀에서 바로 열림)
+  // 2026-12-21: CSV는 그래프 단위(자동이면 기간 길 때 주/월)와 상관없이 늘 하루 한 줄 (예영: 1년 받으면 주별로 나와 날짜가 빠진 줄 알았음)
+  function dailyModel(fn) { var su = S.unit; S.unit = 'day'; try { return fn(); } finally { S.unit = su; } }
   function downloadCsv() {
-    var M = salesModel(), ch = S.ch, lines = [];
+    var M = dailyModel(salesModel), ch = S.ch, lines = [];
     function q(v) { v = String(v === null || v === undefined ? '' : v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
     if (ch === 'other') {
       lines.push(['날짜', '마켓', '상품', '품번', '수량', '매출']);
@@ -512,7 +514,7 @@
     var csv = '﻿' + lines.map(function (r) { return r.map(q).join(','); }).join('\r\n');
     var a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
-    a.download = 'tomtomi_sales_' + ch + '_' + S.from + '_' + S.to + '.csv';
+    a.download = 'tomtomi_sales_' + ch + '_일별_' + S.from + '_' + S.to + '.csv';
     document.body.appendChild(a); a.click();
     setTimeout(function () { a.remove(); URL.revokeObjectURL(a.href); }, 1000);
   }
@@ -696,7 +698,7 @@
 
     // 표
     var cols = adsColumns(md), list = tsSort('adp', dateOrder(M.rows.slice().reverse()), function (o, k) { return cols[+k] ? cols[+k][1](o) : null; }), pg = pageOf(list);
-    h += '<div class="row"><section class="card grow3 flush" aria-label="기간별 광고 실적"><div class="card-h pad"><h2>' + UNIT_NAME[M.unit] + '별 실적</h2><span class="hint">합계는 조회 기간 전체</span><button type="button" class="chip" data-act="adcsv">엑셀로 받기 (CSV)</button></div><div class="scroll">';
+    h += '<div class="row"><section class="card grow3 flush" aria-label="기간별 광고 실적"><div class="card-h pad"><h2>' + UNIT_NAME[M.unit] + '별 실적</h2><span class="hint">합계는 조회 기간 전체</span><button type="button" class="chip" data-act="adcsv">일별 엑셀로 받기 (CSV)</button></div><div class="scroll">';
     h += '<table class="tbl"><thead><tr><th scope="col">' + (M.unit === 'day' ? '날짜' : '기간') + '</th>';
     cols.forEach(function (c, ci) { h += tsTh('adp', ci, c[0]); });
     h += '</tr></thead><tbody>';
@@ -1084,7 +1086,7 @@
     saveCsv(lines, 'tomtomi_adtree_' + md + (md === 'coupang' ? '_' + S.acBasis : '') + '_' + S.from + '_' + S.to + '.csv');
   }
   function downloadAdsCsv() {
-    var M = adsModel(), cols = adsColumns(S.ad), lines = [];
+    var M = dailyModel(adsModel), cols = adsColumns(S.ad), lines = [];
     function q(v) { v = String(v === null || v === undefined ? '' : v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
     function val(c, o) { var v = c[1](o); if (v === null) return ''; return c[2] === 'p' ? (v * 100).toFixed(2) + '%' : c[2] === 'r' ? Math.round(v * 100) + '%' : Math.round(v); }
     lines.push((M.unit === 'day' ? ['날짜'] : ['기간 시작', '기간 끝']).concat(cols.map(function (c) { return c[0]; })));
@@ -1092,7 +1094,7 @@
     lines.push((M.unit === 'day' ? ['합계'] : ['합계', '']).concat(cols.map(function (c) { return val(c, M.t); })));
     var a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob(['﻿' + lines.map(function (r) { return r.map(q).join(','); }).join('\r\n')], { type: 'text/csv;charset=utf-8' }));
-    a.download = 'tomtomi_ads_' + S.ad + '_' + S.from + '_' + S.to + '.csv';
+    a.download = 'tomtomi_ads_' + S.ad + '_일별_' + S.from + '_' + S.to + '.csv';
     document.body.appendChild(a); a.click();
     setTimeout(function () { a.remove(); URL.revokeObjectURL(a.href); }, 1000);
   }
