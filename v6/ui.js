@@ -1866,11 +1866,13 @@
 
     // 데이터 상태
     var hl = C.health(DATA, today()), td = today();
+    // 빠진 날짜는 어제까지만 센다: 오늘 치 파일은 아직 받을 수 없음 (쿠팡 입고처럼 오늘 날짜가 들어와 기준일이 오늘이 돼도 오늘은 빼고, 2026-12-21)
+    var stEnd = DATA.last < C.addDays(td, -1) ? DATA.last : C.addDays(td, -1);
     function lastOf(rows) { var m = ''; rows.forEach(function (e) { if (e.d > m) m = e.d; }); return m; }
-    function missing(rows, n) { var have = {}, cnt = 0, d, end = DATA.last; rows.forEach(function (e) { have[e.d] = 1; }); for (d = C.addDays(end, -(n - 1)); d <= end; d = C.addDays(d, 1)) if (!have[d]) cnt++; return cnt; }
+    function missing(rows, n) { var have = {}, cnt = 0, d, end = stEnd; rows.forEach(function (e) { have[e.d] = 1; }); for (d = C.addDays(end, -(n - 1)); d <= end; d = C.addDays(d, 1)) if (!have[d]) cnt++; return cnt; }
     function rawDays(ch) { return (RAW[ch] || []).map(function (e) { return { d: e.d }; }); }
     var lines = [['네이버 판매 (sales_)', DATA.naver, true], ['유입 (visit_)', DATA.traffic, true], ['검색어 유입 (query_)', rawDays('naverQuery'), true], ['주문조회', DATA.orders, true], ['네이버 SA', DATA.ads.sa, true], ['└ 네이버 SA 상세', rawDays('naverAdDetail'), true], ['메타', DATA.ads.meta, true], ['애드부스트', DATA.ads.boost, false], ['쿠팡애즈', DATA.ads.coupang, false], ['└ 쿠팡애즈 상세', rawDays('coupAdDetail'), false], ['쿠팡로켓', DATA.coupang, false]];
-    h += '<section class="card flush" aria-label="데이터 상태"><div class="card-h pad"><h2>데이터 상태</h2><span class="hint">빠진 날짜는 데이터 기준일 ' + dot(DATA.last) + '까지 최근 30일 기준</span></div><div class="scroll"><table class="tbl"><thead><tr><th scope="col">데이터</th><th scope="col">마지막 날짜</th><th scope="col" class="r">빠진 날짜 (최근 30일)</th></tr></thead><tbody>';
+    h += '<section class="card flush" aria-label="데이터 상태"><div class="card-h pad"><h2>데이터 상태</h2><span class="hint">빠진 날짜는 ' + dot(stEnd) + '까지 최근 30일 기준 (오늘 치는 아직 받을 수 없어 제외)</span></div><div class="scroll"><table class="tbl"><thead><tr><th scope="col">데이터</th><th scope="col">마지막 날짜</th><th scope="col" class="r">빠진 날짜 (최근 30일)</th></tr></thead><tbody>';
     lines.forEach(function (l) { var last = lastOf(l[1]), m = l[2] ? missing(l[1], 30) : null; h += '<tr><th scope="row">' + l[0] + '</th><td class="num">' + (last ? dot(last) + ' <small class="zero">(' + C.dayDiff(last, td) + '일 전)</small>' : '-') + '</td><td class="r num">' + (m === null ? '<span class="zero">집행한 날만 있음</span>' : m ? '<b class="warn">' + m + '일</b>' : '없음') + '</td></tr>'; });
     h += '</tbody></table></div>';
     h += '<div class="li"><span>주문조회와 판매 파일 대조 불일치</span><b class="num">' + (hl.mismatch === null ? '-' : hl.mismatch ? '<span class="warn">' + hl.mismatch + '일</span>' : '없음') + '</b></div>';
