@@ -39,6 +39,7 @@
     });
     return list.sort(function (a, b) { return b.rev - a.rev; }).slice(0, n);
   }
+  // 2026-12-22: 슬랙 리포트에서 유입 항목은 뺌 (예영 요청). 다시 넣을 때 쓰도록 함수만 남김
   function topPaths(data, from, to, n) {
     var out = [];
     C.trafficPaths(data, from, to).forEach(function (g) { g.subList.forEach(function (x) { out.push({ name: g.name + (x.name && x.name !== '-' ? ' > ' + x.name : ''), visits: x.visits, orders: x.orders, rev: x.rev }); }); });
@@ -82,13 +83,6 @@
       L.push('*[고매출 품목 TOP3]*');
       top.forEach(function (o, i) { L.push((i + 1) + '. ' + o.code + ' ' + o.name + ' — ' + won(o.rev) + ' (' + cnt(o.qty) + '개, ' + o.chs.join('/') + ')'); });
     }
-    var tt = C.trafficTotal(C.trafficDaily(data, from, to));
-    if (tt.visits) {
-      L.push('');
-      L.push('*🔀 유입*');
-      L.push('▸ 방문 ' + cnt(tt.visits) + ' / 주문 ' + cnt(tt.orders) + ' / 전환율 ' + pct1(tt.orders, tt.visits));
-      topPaths(data, from, to, 3).forEach(function (x, i) { L.push((i + 1) + '. ' + x.name + ' — ' + cnt(x.visits) + '방문, 전환율 ' + pct1(x.orders, x.visits)); });
-    }
     var sns = snsLines(online);
     if (sns.length) { L.push(''); L.push('*📱 SNS 팔로워*'); sns.forEach(function (x) { L.push(x); }); }
     return footer(L, data.last);
@@ -118,12 +112,6 @@
       L.push('*🏆 주간 품목 TOP5*');
       top.forEach(function (o, i) { L.push((i + 1) + '. ' + o.code + ' ' + o.name + ' — ' + won(o.rev) + ' (' + cnt(o.qty) + '개)'); });
       L.push('');
-    }
-    var tt = C.trafficTotal(C.trafficDaily(data, w.from, w.to)), tp = C.trafficTotal(C.trafficDaily(data, w.prev.from, w.prev.to));
-    if (tt.visits) {
-      L.push('*🔀 주간 유입*');
-      L.push('▸ 방문 ' + cnt(tt.visits) + ' (' + chg(tt.visits, tp.visits) + '), 전환율 ' + pct1(tt.orders, tt.visits) + ' (전주 ' + pct1(tp.orders, tp.visits) + ')');
-      topPaths(data, w.from, w.to, 5).forEach(function (x, i) { L.push((i + 1) + '. ' + x.name + ' — ' + cnt(x.visits) + '방문, 전환율 ' + pct1(x.orders, x.visits) + (x.rev > 0 ? ', ' + won(x.rev) : '')); });
     }
     var sns = snsLines(online);
     if (sns.length) { L.push(''); L.push('*📱 SNS 팔로워*'); sns.forEach(function (x) { L.push(x); }); }
