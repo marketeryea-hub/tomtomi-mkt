@@ -1871,11 +1871,21 @@
     // 빠진 날짜는 어제까지만 센다: 오늘 치 파일은 아직 받을 수 없음 (쿠팡 입고처럼 오늘 날짜가 들어와 기준일이 오늘이 돼도 오늘은 빼고, 2026-12-21)
     var stEnd = DATA.last < C.addDays(td, -1) ? DATA.last : C.addDays(td, -1);
     function lastOf(rows) { var m = ''; rows.forEach(function (e) { if (e.d > m) m = e.d; }); return m; }
-    function missing(rows, n) { var have = {}, cnt = 0, d, end = stEnd; rows.forEach(function (e) { have[e.d] = 1; }); for (d = C.addDays(end, -(n - 1)); d <= end; d = C.addDays(d, 1)) if (!have[d]) cnt++; return cnt; }
+    // 빠진 날짜 목록. o.lag: 끝에서 며칠 빼고 셈(정산처럼 늦게 나오는 것), o.want(d): 있어야 하는 날만(주문 있는 날, 평일), o.since: 이 날 전은 안 셈(기록 시작 전)
+    function missList(rows, n, o) { o = o || {}; var have = {}, out = [], d, end = o.lag ? C.addDays(stEnd, -o.lag) : stEnd, st = C.addDays(end, -(n - 1)); rows.forEach(function (e) { have[e.d] = 1; }); if (o.since && o.since > st) st = o.since; for (d = st; d <= end; d = C.addDays(d, 1)) if (!have[d] && (!o.want || o.want(d))) out.push(d); return out; }
+    function missing(rows, n, o) { return missList(rows, n, o); }
+    function firstOf(rows) { var m = ''; rows.forEach(function (e) { if (e.d && (!m || e.d < m)) m = e.d; }); return m; }
+    var ordDay = {}; (DATA.naver || []).forEach(function (e) { if (e.orders > 0 || e.net > 0) ordDay[e.d] = 1; });
+    function weekday(d) { var w = new Date(d + 'T00:00:00Z').getUTCDay(); return w > 0 && w < 6; }
+    var feeRows = rawDays('naverFee'), cjRows = rawDays('courier');
     function rawDays(ch) { return (RAW[ch] || []).map(function (e) { return { d: e.d }; }); }
-    var lines = [['네이버 판매 (sales_)', DATA.naver, true], ['유입 (visit_)', DATA.traffic, true], ['검색어 유입 (query_)', rawDays('naverQuery'), true], ['주문조회', DATA.orders, true], ['네이버 SA', DATA.ads.sa, true], ['└ 네이버 SA 상세', rawDays('naverAdDetail'), true], ['메타', DATA.ads.meta, true], ['애드부스트', DATA.ads.boost, false], ['쿠팡애즈', DATA.ads.coupang, false], ['└ 쿠팡애즈 상세', rawDays('coupAdDetail'), false], ['쿠팡로켓', DATA.coupang, false]];
+    var lines = [['네이버 판매 (sales_)', DATA.naver, true], ['유입 (visit_)', DATA.traffic, true], ['검색어 유입 (query_)', rawDays('naverQuery'), true], ['네이버 정산 (건별 수수료 상세)', feeRows, { lag: 14, want: function (d) { return ordDay[d]; }, since: firstOf(feeRows), note: '주문 있는 날 기준, 최근 14일은 정산 전이라 제외' }], ['택배 송장별 정산 (CJ)', cjRows, { lag: 1, want: weekday, since: firstOf(cjRows), note: '평일 집화일 기준, 첫 기록 전은 안 셈' }], ['주문조회', DATA.orders, true], ['네이버 SA', DATA.ads.sa, true], ['└ 네이버 SA 상세', rawDays('naverAdDetail'), true], ['메타', DATA.ads.meta, true], ['애드부스트', DATA.ads.boost, false], ['쿠팡애즈', DATA.ads.coupang, false], ['└ 쿠팡애즈 상세', rawDays('coupAdDetail'), false], ['쿠팡로켓', DATA.coupang, false]];
     h += '<section class="card flush" aria-label="데이터 상태"><div class="card-h pad"><h2>데이터 상태</h2><span class="hint">빠진 날짜는 ' + dot(stEnd) + '까지 최근 30일 기준 (오늘 치는 아직 받을 수 없어 제외)</span></div><div class="scroll"><table class="tbl"><thead><tr><th scope="col">데이터</th><th scope="col">마지막 날짜</th><th scope="col" class="r">빠진 날짜 (최근 30일)</th></tr></thead><tbody>';
-    lines.forEach(function (l) { var last = lastOf(l[1]), m = l[2] ? missing(l[1], 30) : null; h += '<tr><th scope="row">' + l[0] + '</th><td class="num">' + (last ? dot(last) + ' <small class="zero">(' + C.dayDiff(last, td) + '일 전)</small>' : '-') + '</td><td class="r num">' + (m === null ? '<span class="zero">집행한 날만 있음</span>' : m ? '<b class="warn">' + m + '일</b>' : '없음') + '</td></tr>'; });
+    function mdList(a) { var sh = a.slice(0, 8).map(function (d) { return +d.slice(5, 7) + '/' + +d.slice(8, 10); }).join(', '); return sh + (a.length > 8 ? ' 외 ' + (a.length - 8) + '일' : ''); }
+    lines.forEach(function (l) {
+      var last = lastOf(l[1]), o = typeof l[2] === 'object' ? l[2] : null, m = l[2] ? (l[1].length || !o ? missing(l[1], 30, o) : null) : null;
+      h += '<tr><th scope="row">' + l[0] + (o && o.note ? ' <small class="zero">(' + o.note + ')</small>' : '') + '</th><td class="num">' + (last ? dot(last) + ' <small class="zero">(' + C.dayDiff(last, td) + '일 전)</small>' : '-') + '</td><td class="r num">' + (m === null ? '<span class="zero">' + (o ? '아직 올린 기록 없음' : '집행한 날만 있음') + '</span>' : m.length ? '<b class="warn">' + m.length + '일</b> <small class="zero">' + mdList(m) + '</small>' : '없음') + '</td></tr>';
+    });
     h += '</tbody></table></div>';
     h += '<div class="li"><span>주문조회와 판매 파일 대조 불일치</span><b class="num">' + (hl.mismatch === null ? '-' : hl.mismatch ? '<span class="warn">' + hl.mismatch + '일</span>' : '없음') + '</b></div>';
     h += '<div class="li"><span>매핑표에 없는 옵션</span><b class="num">' + (hl.unmapped === null ? '-' : hl.unmapped ? '<span class="warn">' + hl.unmapped + '종</span>' : '없음') + '</b></div>';
