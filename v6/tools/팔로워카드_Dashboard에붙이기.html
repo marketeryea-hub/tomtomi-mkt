@@ -62,7 +62,7 @@
       h += '<div class="flw-sub"><span>전날 대비 ' + diff(last.v, prev && prev.v) + '</span><span>' + (ago ? md(ago.d) + ' 대비 ' : '') + diff(last.v, ago && ago.v) + '</span></div>';
       h += spark(a, c[3]) + '</div>';
     });
-    h += '</div><div class="flw-note">팔로워는 매일 아침 자동 기록 (인스타, 쓰레드 8시쯤 / 틱톡 평일 8시 20분쯤)</div>';
+    h += '</div><div class="flw-note">팔로워는 매일 아침 자동 기록 (인스타, 쓰레드 7시대 / 틱톡 평일 7시 55분쯤)</div>';
     box.innerHTML = h;
     if (anc) anc.insertAdjacentElement('afterend', box); else document.body.insertBefore(box, document.body.firstChild);
   }

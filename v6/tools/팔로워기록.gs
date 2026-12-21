@@ -1,5 +1,6 @@
 /**
- * 팔로워기록.gs: 인스타, 틱톡, 쓰레드 팔로워 수를 매일 아침 8시에 온라인 대시보드 시트(시트1)에 적는다
+ * 팔로워기록.gs: 인스타, 쓰레드 팔로워 수를 매일 아침 7시대(8시 전)에 온라인 대시보드 시트(시트1)에 적는다
+ * (틱톡은 구글 서버가 막혀서 여기서 안 함. Claude 예약 작업 '틱톡 조회수 채우기'가 평일 아침 같은 줄 D열에 적음)
  *
  * 붙이는 곳: 톰토미 SNS 대시보드 시트의 Apps Script (Code.gs, 메타광고.gs 옆에 새 파일)
  * 쓰는 토큰: SNS 대시보드가 이미 저장해 둔 인스타, 쓰레드 토큰(스크립트 보관함)을 그대로 읽는다. 새로 등록할 것 없음
@@ -10,7 +11,7 @@
  * 기록: 수집로그 탭에 '팔로워' 줄
  *
  * 처음 한 번: 편집기 위쪽 함수 선택 칸에서 flInstall 을 고르고 ▶ 실행
- *   → 매일 8시 자동 실행을 켜고, 바로 한 번 기록해 본다
+ *   → 매일 7시대 자동 실행을 켜고, 바로 한 번 기록해 본다
  * 끄기: flRemove 실행
  * 함수 이름은 모두 fl 로 시작 (Code.gs, 메타광고.gs와 안 겹치게)
  */
@@ -23,7 +24,7 @@ var FL_TIKTOK_USER = 'tomtomibear';
 
 function flInstall() {
   flRemove();
-  ScriptApp.newTrigger('flDaily').timeBased().everyDays(1).atHour(8).inTimezone(FL_TZ).create();
+  ScriptApp.newTrigger('flDaily').timeBased().everyDays(1).atHour(7).inTimezone(FL_TZ).create();
   flDaily();
 }
 function flRemove() {
@@ -32,7 +33,8 @@ function flRemove() {
 
 function flDaily() {
   var got = {}, memo = [];
-  [['INSTA', flInsta_], ['TIKTOK', flTiktok_], ['THREADS', flThreads_]].forEach(function (x) {
+  // 틱톡(flTiktok_)은 뺐음: 구글 서버에서는 늘 막혀서 매일 '일부 실패'만 남김 (2026-12-15)
+  [['INSTA', flInsta_], ['THREADS', flThreads_]].forEach(function (x) {
     try { var v = x[1](); if (v > 0) got[x[0]] = v; else memo.push(x[0] + ': 숫자를 못 찾음'); }
     catch (e) { memo.push(x[0] + ': ' + String(e && e.message || e).slice(0, 120)); }
   });
