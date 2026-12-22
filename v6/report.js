@@ -79,10 +79,10 @@
     L.push('▸ 스토어 광고비 ' + won(s.adStore) + (p ? ' (' + chg(s.adStore, p.adStore) + ')' : '') + ' — SA ' + won(s.adSa) + ' / 메타 ' + won(s.adMeta) + boostTxt(s));
     L.push('▸ 톰토미스토어 ROAS ' + roas(s.adStore, s.naverNet) + (p ? ' (이전 ' + roas(p.adStore, p.naverNet) + ')' : ''));
     L.push('▸ 쿠팡애즈 ROAS ' + roas(s.coupAdCost, s.coupAdRev) + ' (광고비 ' + won(s.coupAdCost) + ', 참고용)');
-    var top = topItems(data, from, to, 3);
+    var top = topItems(data, from, to, 5);
     if (top.length) {
       L.push('');
-      L.push('*[고매출 품목 TOP3]*');
+      L.push('*[고매출 품목 TOP5]*');
       top.forEach(function (o, i) { L.push((i + 1) + '. ' + o.code + ' ' + o.name + ' — ' + won(o.rev) + ' (' + cnt(o.qty) + '개, ' + o.chs.join('/') + ')'); });
     }
     var sns = snsLines(online);
