@@ -39,6 +39,8 @@
     });
     return list.sort(function (a, b) { return b.rev - a.rev; }).slice(0, n);
   }
+  // 2026-12-23: 애드부스트 집행 중단 (예영). 그 기간에 애드부스트 비용이 있을 때만 슬랙에 표시, 기록은 대시보드에 그대로
+  function boostTxt(s) { return s.adBoost > 0 ? ' / 애드부스트 ' + won(s.adBoost) : ''; }
   // 2026-12-22: 슬랙 리포트에서 유입 항목은 뺌 (예영 요청). 다시 넣을 때 쓰도록 함수만 남김
   function topPaths(data, from, to, n) {
     var out = [];
@@ -74,7 +76,7 @@
     if (days > 1) L.push('▸ 일평균 실매출 ' + won(s.total / days));
     L.push('');
     L.push('*📣 광고*');
-    L.push('▸ 스토어 광고비 ' + won(s.adStore) + (p ? ' (' + chg(s.adStore, p.adStore) + ')' : '') + ' — SA ' + won(s.adSa) + ' / 메타 ' + won(s.adMeta) + ' / 애드부스트 ' + won(s.adBoost));
+    L.push('▸ 스토어 광고비 ' + won(s.adStore) + (p ? ' (' + chg(s.adStore, p.adStore) + ')' : '') + ' — SA ' + won(s.adSa) + ' / 메타 ' + won(s.adMeta) + boostTxt(s));
     L.push('▸ 톰토미스토어 ROAS ' + roas(s.adStore, s.naverNet) + (p ? ' (이전 ' + roas(p.adStore, p.naverNet) + ')' : ''));
     L.push('▸ 쿠팡애즈 ROAS ' + roas(s.coupAdCost, s.coupAdRev) + ' (광고비 ' + won(s.coupAdCost) + ', 참고용)');
     var top = topItems(data, from, to, 3);
@@ -142,7 +144,7 @@
     L.push('*📣 광고비*');
     var ca = s.adStore + s.coupAdCost, pa = p.adStore + p.coupAdCost;
     L.push('▸ 총 광고비 ' + won(ca) + ' (' + chg(ca, pa) + ')');
-    L.push('  ↳ 네이버 SA ' + won(s.adSa) + ' / 애드부스트 ' + won(s.adBoost) + ' / 메타 ' + won(s.adMeta) + ' / 쿠팡애즈 ' + won(s.coupAdCost));
+    L.push('  ↳ 네이버 SA ' + won(s.adSa) + boostTxt(s) + ' / 메타 ' + won(s.adMeta) + ' / 쿠팡애즈 ' + won(s.coupAdCost));
     L.push('');
     L.push('*📊 마케팅 지표*');
     L.push('▸ 네이버 SA ROAS ' + roas(cad.saCost, cad.saRev) + ' (' + pmn + ' ' + roas(pad.saCost, pad.saRev) + ')');
