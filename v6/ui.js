@@ -154,7 +154,8 @@
       var lines = [o.label, lineName + ' ' + won(o.sales) + unit];
       if (prev && prev[i]) lines.push('비교 (' + prev[i].label + ') ' + won(prev[i].sales) + unit);
       if (opt.bar !== '') lines.push(barName + ' ' + won(o.ad) + (opt.barUnit || '원'));
-      s += '<rect class="hit" x="' + (L + step * i).toFixed(1) + '" y="' + T + '" width="' + step.toFixed(1) + '" height="' + ph + '" data-tip="' + esc(lines.join('|')) + '"></rect>';
+      if (opt.go && o.key) lines.push('누르면 이 ' + (opt.go === 'day' ? '날' : opt.go === 'week' ? '주' : '달') + ' 매출로 이동');
+      s += '<rect class="hit' + (opt.go && o.key ? ' go' : '') + '" x="' + (L + step * i).toFixed(1) + '" y="' + T + '" width="' + step.toFixed(1) + '" height="' + ph + '" data-tip="' + esc(lines.join('|')) + '"' + (opt.go && o.key ? ' data-act="hgo" data-key="' + esc(o.key) + '" data-field="' + opt.go + '"' : '') + '></rect>';
     });
     return s + '</svg>';
   }
@@ -285,8 +286,8 @@
     if (prev) h += '<span class="legend"><span class="lg-dash"></span>비교 기간</span>';
     if (ctx) h += '<span class="legend"><span class="lg-hl"></span>조회 기간</span>';
     h += '<span class="legend"><span class="lg-bar"></span>광고비 (오른쪽 눈금)</span></div>';
-    h += chartSvg(cur, prev, ctx ? hlRange(cur) : null);
-    h += '<span class="note">선은 실매출(왼쪽 눈금), 막대는 스토어 광고비(네이버SA + 메타 + 애드부스트)입니다. 차트에 마우스를 올리면 그 날짜의 값이 보입니다.</span></section>';
+    h += chartSvg(cur, prev, ctx ? hlRange(cur) : null, { go: ctx ? 'day' : unit });
+    h += '<span class="note">선은 실매출(왼쪽 눈금), 막대는 스토어 광고비(네이버SA + 메타 + 애드부스트)입니다. 마우스를 올리면 값이 보이고, 누르면 그 ' + (ctx || unit === 'day' ? '날' : unit === 'week' ? '주' : '달') + ' 매출 화면으로 넘어갑니다.</span></section>';
 
     // 판매 SKU 순위: 모든 채널 수량 합 순위 + 채널별로 나눠 보여 준다 (예영 2026-12-15)
     var HX = itemModel(S.from, S.to), HCH = [['naver', '네이버'], ['coupang', '쿠팡로켓'], ['other', '기타마켓']];
@@ -3851,6 +3852,13 @@
     else if (act === 'qgrp') { S.qgrp = key || ''; S.qpage = 0; }
     else if (act === 'qview') S.qview = key === 'grp' ? 'grp' : 'kw';
     else if (act === 'csv') { downloadCsv(); return; }
+    else if (act === 'hgo') { // 홈 실매출 그래프 칸 클릭 → 매출 메뉴, 그 날(주, 달) 기간, 전체 채널 (2026-12-24 예영)
+      var gu = el.getAttribute('data-field'), gf = key, gt = key;
+      if (gu === 'week') gt = C.addDays(key, 6);
+      else if (gu === 'month') { gf = key + '-01'; var gy = +key.slice(0, 4), gm = +key.slice(5, 7); gt = C.addDays((gm === 12 ? (gy + 1) + '-01' : gy + '-' + ('0' + (gm + 1)).slice(-2)) + '-01', -1); }
+      S.from = gf < DATA.first ? DATA.first : gf; S.to = gt > DATA.last ? DATA.last : gt; S.preset = ''; S.view = 'sales'; S.ch = 'all'; S.open = '';
+      clampDates(); save(); render(); var tp0 = document.getElementById('tip'); if (tp0) tp0.hidden = true; try { window.scrollTo(0, 0); } catch (e) {} return;
+    }
     else return;
     save(); render();
   }
