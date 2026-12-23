@@ -249,14 +249,14 @@
     rows.forEach(function (o) {
       var img = o.ch === 'meta' ? MT.imgs[o.adId] : o.code ? IA.imgs[o.code] : '', c = ACH[o.ch];
       var perf = o.ch === 'meta' ? (o.ctr === null ? '-' : 'CTR ' + (o.ctr * 100).toFixed(1) + '%') : (o.roas === null ? '-' : Math.round(o.roas * 100).toLocaleString('ko-KR') + '%');
-      h += '<tr><td><span class="chtag hc-' + o.ch + '">' + c[0] + '</span></td><td><div class="hcr-ad">' + (img ? '<img class="ithumb" src="' + esc(img) + '" alt="' + esc(o.name) + '" data-big="1" tabindex="0">' : '<span class="ithumb none hcr-noimg" aria-label="이미지 없음">' + (o.ch === 'sa' && /파워링크/.test(o.name) ? '글' : '–') + '</span>') + '<div><b title="' + esc(o.name) + '">' + esc(o.name) + '</b><small>' + esc(o.sub) + '</small></div></div></td>';
+      h += '<tr class="go" tabindex="0" data-act="hgoad" data-key="' + o.ch + '" title="누르면 광고 메뉴 ' + c[0] + '로 이동 (같은 기간)"><td><span class="chtag hc-' + o.ch + '">' + c[0] + '</span></td><td><div class="hcr-ad">' + (img ? '<img class="ithumb" src="' + esc(img) + '" alt="' + esc(o.name) + '" data-big="1" tabindex="0">' : '<span class="ithumb none hcr-noimg" aria-label="이미지 없음">' + (o.ch === 'sa' && /파워링크/.test(o.name) ? '글' : '–') + '</span>') + '<div><b title="' + esc(o.name) + '">' + esc(o.name) + '</b><small>' + esc(o.sub) + '</small></div></div></td>';
       h += '<td class="r num">' + n0(o.cost) + '</td><td class="r num">' + n0(o.imp) + '</td><td class="r num">' + n0(o.clicks) + '</td><td class="r num">' + (o.conv === null ? '<span class="zero">-</span>' : n0(o.conv)) + '</td><td class="r num"><b>' + perf + '</b></td><td class="r num">' + (o.cpc === null ? '-' : n0(o.cpc)) + '</td></tr>';
     });
     h += '</tbody></table></div>';
     h += '<div class="pager"><label class="psize"><select data-act="hcrsize" aria-label="한 번에 볼 소재 수">' + [5, 10, 15, 20, 25].map(function (n) { return '<option value="' + n + '"' + (size === n ? ' selected' : '') + '>' + n + '줄씩 보기</option>'; }).join('') + '</select></label>';
     if (so) h += '<button type="button" class="chip" data-act="hcrsort" data-key="">정렬 해제</button>';
     h += '<span class="pnav"><button type="button" class="chip" data-act="page" data-key="newer" data-field="hcrpage"' + (S.hcrpage === 0 ? ' disabled' : '') + '>‹ 이전</button><span class="num">' + (S.hcrpage + 1) + ' / ' + pages + ' <small>(전체 ' + list.length + '개)</small></span><button type="button" class="chip" data-act="page" data-key="older" data-field="hcrpage"' + (S.hcrpage >= pages - 1 ? ' disabled' : '') + '>다음 ›</button></span></div>';
-    h += '<p class="note">메타는 전환이 네이버 스토어에서 일어나 ROAS 대신 CTR(링크 클릭 기준)로 봐요. 쿠팡애즈는 광고한 상품 기준이고, 전환에는 그 광고로 다른 상품이 팔린 것도 들어가요. 자세한 건 광고 메뉴에서.</p>';
+    h += '<p class="note">메타는 전환이 네이버 스토어에서 일어나 ROAS 대신 CTR(링크 클릭 기준)로 봐요. 쿠팡애즈는 광고한 상품 기준이고, 전환에는 그 광고로 다른 상품이 팔린 것도 들어가요. 줄을 누르면 광고 메뉴의 그 채널로 이동.</p>';
     return h + '</section>';
   }
   function viewHome() {
@@ -270,13 +270,13 @@
 
     h += paceHtml();
     h += '<section aria-label="실매출"><div class="sec-h"><h2>실매출</h2><span>톰토미에 실제로 들어온 돈 (네이버 순매출 + 쿠팡로켓 + 기타마켓)</span></div><div class="kpis">';
-    function kpi(label, cur, prev, main) {
-      return '<div class="kpi' + (main ? ' main-kpi' : '') + '"><span class="lab">' + label + '</span><span class="val num">' + won(cur) + '<small>원</small></span>' + deltaHtml(cur, prev, has) + '</div>';
+    function kpi(label, cur, prev, main, ch) { // ch: 누르면 매출 메뉴의 그 채널 탭으로 (2026-12-24 예영)
+      return '<div class="kpi' + (main ? ' main-kpi' : '') + (ch ? ' go' : '') + '"' + (ch ? ' role="button" tabindex="0" data-act="hgoch" data-key="' + ch + '" title="누르면 매출 메뉴 ' + esc(label) + '로 이동 (같은 기간)"' : '') + '><span class="lab">' + label + '</span><span class="val num">' + won(cur) + '<small>원</small></span>' + deltaHtml(cur, prev, has) + '</div>';
     }
-    h += kpi('실매출 합계', sc.total, has ? sp.total : 0, true);
-    h += kpi('네이버 순매출', sc.naverNet, has ? sp.naverNet : 0);
-    h += kpi('쿠팡로켓 (B2B 납품)', sc.coupang, has ? sp.coupang : 0);
-    h += kpi('기타마켓', sc.other, has ? sp.other : 0);
+    h += kpi('실매출 합계', sc.total, has ? sp.total : 0, true, 'all');
+    h += kpi('네이버 순매출', sc.naverNet, has ? sp.naverNet : 0, false, 'naver');
+    h += kpi('쿠팡로켓 (B2B 납품)', sc.coupang, has ? sp.coupang : 0, false, 'coupang');
+    h += kpi('기타마켓', sc.other, has ? sp.other : 0, false, 'other');
     h += '</div>';
     h += '</section>';
     h += sigBarHtml(has, cr, sc, sp);
@@ -3853,6 +3853,10 @@
     else if (act === 'qgrp') { S.qgrp = key || ''; S.qpage = 0; }
     else if (act === 'qview') S.qview = key === 'grp' ? 'grp' : 'kw';
     else if (act === 'csv') { downloadCsv(); return; }
+    else if (act === 'hgoad') { // 홈 소재 줄 → 광고 메뉴 그 채널, 캠페인 기준 (2026-12-24 예영)
+      S.view = 'ads'; S.ad = key; S.adView = 'camp'; S.open = ''; save(); render(); setTimeout(function () { var ip = document.getElementById('ipop'); if (ip) ip.hidden = true; }, 0); try { window.scrollTo(0, 0); } catch (e) {} return;
+    }
+    else if (act === 'hgoch') { S.view = 'sales'; S.ch = key; S.open = ''; save(); render(); try { window.scrollTo(0, 0); } catch (e) {} return; }
     else if (act === 'hgo') { // 홈 실매출 그래프 칸 클릭 → 매출 메뉴, 그 날(주, 달) 기간, 전체 채널 (2026-12-24 예영)
       var gu = el.getAttribute('data-field'), gf = key, gt = key;
       if (gu === 'week') gt = C.addDays(key, 6);
@@ -3982,6 +3986,7 @@
     document.addEventListener('change', onChange);
     document.addEventListener('input', onSearch);
     document.addEventListener('keydown', function (ev) {
+      if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.matches && ev.target.matches('.kpi.go, tr.go')) { ev.preventDefault(); ev.target.click(); return; }
       var el = ev.target; if (el.matches && el.matches('input[data-act="q"]') && !ev.isComposing && !(S.pch === 'naver' && S.pmode === 'page')) {
         if (ev.key === 'Enter') { var fb = document.querySelector('#psug0 [data-act="pfocus"]') || document.querySelector('#pbody [data-act="pfocus"]'); if (fb) { ev.preventDefault(); fb.click(); } }
         else if (ev.key === 'Escape') { S.q = ''; el.value = ''; var s0 = document.getElementById('psug0'); if (s0) s0.hidden = true; refreshProdBody(); }
