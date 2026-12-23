@@ -165,7 +165,8 @@
   function paceHtml() {
     var P = C.monthPace(DATA); if (!P) return '';
     var mo = +P.month.slice(5, 7), pmo = +P.prevMonth.slice(5, 7), MAX = 1.2;
-    function man(v) { return v >= 100000000 ? (v / 100000000).toFixed(2).replace(/\.?0+$/, '') + '억' : v >= 10000 ? n0(v / 10000) + '만' : n0(v); }
+    // 1억 미만은 원 단위 숫자 그대로 (예영 2026-12-24: 백만 단위까지는 숫자로), 1억부터 억
+    function man(v) { return v >= 100000000 ? (v / 100000000).toFixed(2).replace(/\.?0+$/, '') + '억' : n0(v); }
     function bar(label, sub, r, cls, marker, right) {
       var p = r.pct, w = p === null ? 0 : Math.min(p, MAX) / MAX * 100, tip = '네이버 ' + n0(r.cur.naver) + '원, 쿠팡로켓 ' + n0(r.cur.coupang) + '원, 기타 ' + n0(r.cur.other) + '원';
       var h = '<div class="pace-row"><div class="pace-l"><b>' + label + '</b><small>' + sub + '</small></div><div class="pace-track" title="' + esc(tip) + '"><div class="pace-fill ' + cls + '" style="width:' + w.toFixed(1) + '%"></div>';
