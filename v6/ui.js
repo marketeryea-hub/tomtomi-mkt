@@ -270,13 +270,13 @@
 
     h += paceHtml();
     h += '<section aria-label="실매출"><div class="sec-h"><h2>실매출</h2><span>톰토미에 실제로 들어온 돈 (네이버 순매출 + 쿠팡로켓 + 기타마켓)</span></div><div class="kpis">';
-    function kpi(label, cur, prev, main) {
-      return '<div class="kpi' + (main ? ' main-kpi' : '') + '"><span class="lab">' + label + '</span><span class="val num">' + won(cur) + '<small>원</small></span>' + deltaHtml(cur, prev, has) + '</div>';
+    function kpi(label, cur, prev, main, ch) { // ch: 누르면 매출 메뉴의 그 채널 탭으로 (2026-12-24 예영)
+      return '<div class="kpi' + (main ? ' main-kpi' : '') + (ch ? ' go' : '') + '"' + (ch ? ' role="button" tabindex="0" data-act="hgoch" data-key="' + ch + '" title="누르면 매출 메뉴 ' + esc(label) + '로 이동 (같은 기간)"' : '') + '><span class="lab">' + label + '</span><span class="val num">' + won(cur) + '<small>원</small></span>' + deltaHtml(cur, prev, has) + '</div>';
     }
-    h += kpi('실매출 합계', sc.total, has ? sp.total : 0, true);
-    h += kpi('네이버 순매출', sc.naverNet, has ? sp.naverNet : 0);
-    h += kpi('쿠팡로켓 (B2B 납품)', sc.coupang, has ? sp.coupang : 0);
-    h += kpi('기타마켓', sc.other, has ? sp.other : 0);
+    h += kpi('실매출 합계', sc.total, has ? sp.total : 0, true, 'all');
+    h += kpi('네이버 순매출', sc.naverNet, has ? sp.naverNet : 0, false, 'naver');
+    h += kpi('쿠팡로켓 (B2B 납품)', sc.coupang, has ? sp.coupang : 0, false, 'coupang');
+    h += kpi('기타마켓', sc.other, has ? sp.other : 0, false, 'other');
     h += '</div>';
     h += '</section>';
     h += sigBarHtml(has, cr, sc, sp);
@@ -3853,6 +3853,7 @@
     else if (act === 'qgrp') { S.qgrp = key || ''; S.qpage = 0; }
     else if (act === 'qview') S.qview = key === 'grp' ? 'grp' : 'kw';
     else if (act === 'csv') { downloadCsv(); return; }
+    else if (act === 'hgoch') { S.view = 'sales'; S.ch = key; S.open = ''; save(); render(); try { window.scrollTo(0, 0); } catch (e) {} return; }
     else if (act === 'hgo') { // 홈 실매출 그래프 칸 클릭 → 매출 메뉴, 그 날(주, 달) 기간, 전체 채널 (2026-12-24 예영)
       var gu = el.getAttribute('data-field'), gf = key, gt = key;
       if (gu === 'week') gt = C.addDays(key, 6);
@@ -3982,6 +3983,7 @@
     document.addEventListener('change', onChange);
     document.addEventListener('input', onSearch);
     document.addEventListener('keydown', function (ev) {
+      if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.matches && ev.target.matches('.kpi.go')) { ev.preventDefault(); ev.target.click(); return; }
       var el = ev.target; if (el.matches && el.matches('input[data-act="q"]') && !ev.isComposing && !(S.pch === 'naver' && S.pmode === 'page')) {
         if (ev.key === 'Enter') { var fb = document.querySelector('#psug0 [data-act="pfocus"]') || document.querySelector('#pbody [data-act="pfocus"]'); if (fb) { ev.preventDefault(); fb.click(); } }
         else if (ev.key === 'Escape') { S.q = ''; el.value = ''; var s0 = document.getElementById('psug0'); if (s0) s0.hidden = true; refreshProdBody(); }
