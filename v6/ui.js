@@ -683,6 +683,7 @@
       boost: '애드부스트는 집행한 날짜에만 기록이 있습니다.',
       coupang: '쿠팡애즈 전환매출은 쿠팡의 소비자 판매액입니다. 톰토미 실매출(쿠팡로켓)이 아니므로 참고로만 봅니다.' };
     h += '<span class="note tight">' + defs[md] + '</span>';
+    if (md === 'meta') h += metaGalleryHtml(MA);
 
     // 추이: 막대는 광고비, 선은 매체별 대표 성과
     var spec = { store: ['nNet', 'store', '네이버 순매출', '원'], sa: ['saRev', 'saCost', 'SA 전환매출', '원'], meta: ['metaClicks', 'metaCost', '클릭', '회'],
@@ -762,6 +763,41 @@
     l.sort(function (a, b) { return k === 'cpc' ? v(a) - v(b) : v(b) - v(a); });
     return l;
   }
+  // 소재별 날짜 추이 (링크 CTR, 광고비). 소재 표에서 고른 것과 소재 갤러리에서 누른 카드가 같이 쓴다
+  function metaTrendBody(MA, keys, from, to) {
+    var lk = MA.basis === 'link' ? '링크 ' : '', labels = [], d; for (d = from; d <= to; d = C.addDays(d, 1)) labels.push(d);
+    var items = keys.map(function (k) { var a = MA.list.filter(function (x) { return x.key === k; })[0]; return { id: k, name: metaName(a) }; });
+    function ser(field) { var o = {}; keys.forEach(function (k) { var m = {}; C.metaDaily(DATA, k, from, to, MA.basis).forEach(function (r) { m[r.d] = r; }); o[k] = labels.map(function (d) { var r = m[d]; return !r ? 0 : field === 'ctr' ? (r.ctr === null ? 0 : r.ctr * 100) : r[field]; }); }); return o; }
+    var h = '<div class="mgtr2"><div><h3 class="plh">' + lk + 'CTR (%)</h3>' + multiLine({ labels: labels, unit: 'day', series: ser('ctr'), fmt: function (v) { return v.toFixed(1) + '%'; }, aria: '고른 소재의 CTR 추이' }, items) + '</div>';
+    h += '<div><h3 class="plh">광고비 (원)</h3>' + multiLine({ labels: labels, unit: 'day', series: ser('cost'), aria: '고른 소재의 광고비 추이' }, items) + '</div></div>';
+    return h + '<span class="note">광고를 안 한 날은 0으로 그립니다.</span>';
+  }
+  /* 소재 갤러리 (2026-12-24 예영: 메타 라이브러리처럼 그래프 위에서 소재를 한눈에). 이미지는 광고 계정에서 이미 받아 둔 metaAdImg.
+   * 카드 = 조회 기간에 돌아간 소재, 광고비 많은 순. 누르면 바로 아래에 날짜별 추이 (기간이 짧으면 최근 14일) */
+  var META_LIB = 'https://www.facebook.com/ads/library/?active_status=active&ad_type=all&country=KR&q=' + encodeURIComponent('톰토미') + '&search_type=keyword_unordered';
+  function metaGalleryHtml(MA) {
+    if (EXPORT_ALL) return '';
+    metaLoadImages();
+    var N = 6, lk = MA.basis === 'link' ? '링크 ' : '', list = MA.list.filter(function (a) { return a.ad && (a.cost > 0 || a.imp > 0); }), show = S.mgall ? list : list.slice(0, N);
+    var h = '<section class="card" aria-label="집행 소재"><div class="card-h"><h2>집행 소재</h2><span class="hint">조회 기간 ' + list.length + '개, 광고비 많은 순</span><a class="chip" href="' + esc(META_LIB) + '" target="_blank" rel="noopener">메타 라이브러리에서 보기 ↗</a></div>';
+    if (!list.length) return h + '<p class="note">조회 기간에 소재별 기록 없음</p></section>';
+    h += '<div class="mgal">';
+    show.forEach(function (a) {
+      var on = S.mgsel === a.key, img = a.adId && MT.imgs[a.adId], run = C.metaDaily(DATA, a.key, DATA.first, DATA.last, MA.basis).filter(function (r) { return r.cost > 0 || r.imp > 0; });
+      h += '<button type="button" class="mgc' + (on ? ' on' : '') + '" data-act="mgsel" data-key="' + esc(a.key) + '" aria-pressed="' + on + '" title="' + esc(metaName(a) + (a.set ? ' / ' + a.set : '')) + '">';
+      h += '<span class="mgimg">' + (img ? '<img src="' + esc(img) + '" alt="">' : '<span class="mgno">' + (MT.state === 'loading' ? '불러오는 중' : '이미지 없음') + '</span>') + (a.tags.length ? '<span class="mgtags">' + a.tags.map(function (t) { return '<span class="mtag ' + META_TAG[t][1] + '">' + META_TAG[t][0] + '</span>'; }).join('') + '</span>' : '') + '</span>';
+      h += '<span class="mgb"><b class="mgn">' + esc(metaName(a)) + '</b><small>' + (run.length ? '집행 ' + mdot(run[0].d) + ' ~ ' + mdot(run[run.length - 1].d) : '') + '</small>';
+      h += '<span class="mgm"><span>광고비</span><b class="num">' + n0(a.cost) + '</b><span>' + lk + 'CTR</span><b class="num">' + (a.ctr === null ? '-' : pct1(a.ctr)) + '</b><span>' + lk + '클릭</span><b class="num">' + n0(a.link) + '</b><span>CPC</span><b class="num">' + fmtBy(a.cpc, 'n') + '</b></span></span></button>';
+    });
+    h += '</div>';
+    if (list.length > N) h += '<div class="mgmore"><button type="button" class="chip" data-act="mgall">' + (S.mgall ? '접기' : '더 보기 (' + (list.length - N) + '개)') + '</button></div>';
+    var sel = list.filter(function (a) { return a.key === S.mgsel; })[0];
+    if (sel) {
+      var cx = chartCtx() || { from: S.from, to: S.to };
+      h += '<div class="mgtr"><div class="card-h"><h2>' + esc(metaName(sel)) + '</h2><span class="hint">날짜별 추이, ' + dot(cx.from) + ' ~ ' + dot(cx.to) + '</span><button type="button" class="chip" data-act="mgsel" data-key="' + esc(sel.key) + '">닫기</button></div>' + metaTrendBody(MA, [sel.key], cx.from, cx.to) + '</div>';
+    }
+    return h + '<span class="note">카드 클릭 시 날짜별 추이 표시. 영상 소재는 대표 장면 이미지</span></section>';
+  }
   function metaHtml(M) {
     metaLoadImages();
     var MA = C.metaAds(DATA, S.from, S.to), lk = MA.basis === 'link' ? '링크 ' : '', h = '', cnt = { hog: 0, tired: 0, good: 0 };
@@ -797,13 +833,8 @@
     // 추이
     var keys = S.msel.filter(function (k) { return MA.list.some(function (a) { return a.key === k; }); });
     if (keys.length && !EXPORT_ALL) {
-      var labels = [], d; for (d = S.from; d <= S.to; d = C.addDays(d, 1)) labels.push(d);
-      var items = keys.map(function (k) { var a = MA.list.filter(function (x) { return x.key === k; })[0]; return { id: k, name: metaName(a) }; });
-      function ser(field) { var o = {}; keys.forEach(function (k) { var m = {}; C.metaDaily(DATA, k, S.from, S.to, MA.basis).forEach(function (r) { m[r.d] = r; }); o[k] = labels.map(function (d) { var r = m[d]; return !r ? 0 : field === 'ctr' ? (r.ctr === null ? 0 : r.ctr * 100) : r[field]; }); }); return o; }
       h += '<section class="card" aria-label="고른 소재 추이"><div class="card-h"><h2>고른 소재 추이</h2><span class="hint">일 단위, 조회 기간</span><button type="button" class="chip" data-act="mselclear">고른 것 지우기</button></div>';
-      h += '<h3 class="plh">' + lk + 'CTR (%)</h3>' + multiLine({ labels: labels, unit: 'day', series: ser('ctr'), fmt: function (v) { return v.toFixed(1) + '%'; }, aria: '고른 소재의 CTR 추이' }, items);
-      h += '<h3 class="plh">광고비 (원)</h3>' + multiLine({ labels: labels, unit: 'day', series: ser('cost'), aria: '고른 소재의 광고비 추이' }, items);
-      h += '<span class="note">광고를 안 한 날은 0으로 그립니다.</span></section>';
+      h += metaTrendBody(MA, keys, S.from, S.to) + '</section>';
     }
     return h;
   }
@@ -3834,6 +3865,8 @@
     else if (act === 'msort') { S.msort = key; S.mapage = 0; }
     else if (act === 'tsort') { var tb = key.split('|')[0], tk = key.split('|')[1]; if (!S.ts) S.ts = {}; var cur = S.ts[tb]; S.ts[tb] = !cur || cur.k !== tk ? { k: tk, dir: 'desc' } : cur.dir === 'desc' ? { k: tk, dir: 'asc' } : null; S.page = 0; S.adpage = 0; S.mapage = 0; S.atpage = 0; S.pfpage = 0; S.ipage = 0; S.qpage = 0; }
     else if (act === 'mselclear') S.msel = [];
+    else if (act === 'mgsel') S.mgsel = S.mgsel === key ? '' : key;
+    else if (act === 'mgall') S.mgall = !S.mgall;
     else if (act === 'logall') S.logAll = !S.logAll;
     else if (act === 'kksave') { kakaoSave(); return; }
     else if (act === 'edit') { S.edit = !S.edit; LY.colsOpen = ''; if (!S.edit) LY.msg = ''; }
