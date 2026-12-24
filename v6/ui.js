@@ -3718,6 +3718,33 @@
     h += '</main></div>' + (FB.open ? fbModalHtml() : '');
     app.innerHTML = h;
     layoutApply(cur.id);
+    navTrack();
+  }
+  /* ───────── 브라우저 뒤로/앞으로 (2026-12-24 예영: 뒤로 누르면 대시보드 밖으로 나가 버림) ─────────
+   * 메뉴나 메뉴 안의 탭이 바뀔 때만 방문 기록을 하나 남긴다. 기간, 정렬, 쪽 넘김은 기록을 늘리지 않고 지금 기록에 최신 값만 적어 둔다.
+   * 뒤로 가면 그 화면의 메뉴, 탭, 조회/비교 기간, 스크롤 위치를 되살린다. */
+  var NAV_F = ['view', 'ch', 'ad', 'adView', 'pch', 'pmode', 'from', 'to', 'preset', 'cmp', 'cmpFrom', 'cmpTo'];
+  var NAV = { key: null, snap: null, y: 0, pop: false };
+  function navSnap() { var o = {}; NAV_F.forEach(function (k) { o[k] = S[k]; }); return o; }
+  function navKey(o) { return o.view + '|' + (o.view === 'sales' ? o.ch : o.view === 'ads' ? (o.adView === 'item' ? 'item' : o.ad + '|' + o.adView) : o.view === 'products' ? o.pch + '|' + o.pmode : ''); }
+  function navTrack() {
+    try {
+      var n = navSnap(), k = navKey(n);
+      if (NAV.key !== null && NAV.key !== k && !NAV.pop) {
+        NAV.snap.y = NAV.y; history.replaceState({ tt6: NAV.snap }, ''); // 떠나는 화면의 스크롤 위치
+        history.pushState({ tt6: n }, '');
+      } else if (!NAV.snap || NAV.pop || JSON.stringify(n) !== JSON.stringify(Object.assign({}, NAV.snap, { y: undefined }))) history.replaceState({ tt6: n }, '');
+      NAV.key = k; NAV.snap = n;
+    } catch (e) { /* 방문 기록을 못 남겨도 화면은 동작 */ }
+  }
+  function onPop(ev) {
+    var o = ev.state && ev.state.tt6; if (!o || !VIEWS.some(function (v) { return v.id === o.view; })) return;
+    NAV_F.forEach(function (k) { if (o[k] !== undefined) S[k] = o[k]; });
+    S.open = ''; S.page = 0; S.tpage = 0; S.apage = 0; clampDates();
+    if (S.view === 'slack' && !SL.onlineLoading) SL.online = null; // 메뉴로 들어올 때와 같게 시트를 새로 읽는다
+    ['tip', 'ipop'].forEach(function (id) { var t = document.getElementById(id); if (t) t.hidden = true; });
+    save(); NAV.pop = true; try { render(); } finally { NAV.pop = false; }
+    window.scrollTo(0, o.y || 0);
   }
 
   function onClick(ev) {
@@ -4014,7 +4041,10 @@
     restore();
     if (S.preset) applyPreset(S.preset); else clampDates();
     if (!S.from || !S.to) applyPreset('1');
+    document.addEventListener('click', function () { NAV.y = window.scrollY; }, true);
     document.addEventListener('click', onClick);
+    try { history.scrollRestoration = 'manual'; } catch (e) { /* 무시 */ }
+    window.addEventListener('popstate', onPop);
     layoutWatch();
     document.addEventListener('change', onChange);
     document.addEventListener('input', onSearch);
