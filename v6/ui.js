@@ -48,6 +48,12 @@
   function save() { try { var o = {}; KEEP.forEach(function (k) { o[k] = S[k]; }); localStorage.setItem(STORE_KEY, JSON.stringify(o)); } catch (e) { /* 저장 못 해도 화면은 동작 */ } }
   function restore() { try { var v = JSON.parse(localStorage.getItem(STORE_KEY) || 'null'); if (v && typeof v === 'object') KEEP.forEach(function (k) { if (typeof v[k] === 'string' || (k === 'psize' && typeof v[k] === 'number')) S[k] = v[k]; }); } catch (e) { /* 무시 */ } }
 
+  /* ───────── 폰 화면 (2026-12-25 예영) ─────────
+   * 720px 이하: 메뉴는 아래 고정 버튼 + [더보기], 조회 기간은 한 줄로 접기, 그래프는 좁은 폭 비율로 다시 그림. 모양은 app.css 맨 아래 */
+  var MQ = root.matchMedia ? root.matchMedia('(max-width: 720px)') : { matches: false };
+  function isMob() { return !!MQ.matches; }
+  var MBAR = [['home', '홈', '🏠'], ['sales', '매출', '💰'], ['ads', '광고', '📣'], ['products', '상품', '🧸']];
+
   /* ───────── 기간 상태 ───────── */
   function cmpRange() {
     if (S.cmp === 'off') return null;
@@ -78,8 +84,10 @@
     var presets = [['1', '1일'], ['7', '7일'], ['30', '30일'], ['90', '90일'], ['180', '180일'], ['365', '365일'], ['thisMonth', '이번 달'], ['lastMonth', '지난달'], ['thisYear', '올해'], ['all', '전체 기간']];
     var cmps = [['prev', '바로 앞 같은 길이'], ['lastYear', '작년 같은 기간'], ['custom', '직접 지정'], ['off', '비교 끄기']];
     var custom = S.cmp === 'custom';
-    var h = '<section class="period" aria-label="기간 설정">';
+    var h = '<section class="period' + (S.mper ? ' open' : '') + '" aria-label="기간 설정">', nd = C.dayDiff(S.from, S.to) + 1;
     function arrow(act, dir, ok, what) { return '<button type="button" class="parrow" data-act="' + act + '" data-key="' + dir + '"' + (ok ? '' : ' disabled') + ' aria-label="' + what + (dir < 0 ? ' 이전으로' : ' 다음으로') + '" title="' + what + (dir < 0 ? ' 이전으로' : ' 다음으로') + '">' + (dir < 0 ? '◀' : '▶') + '</button>'; }
+    // 폰에서만 보이는 한 줄 요약. 누르면 아래 기간 설정이 펼쳐진다
+    h += '<div class="mprow">' + arrow('pshift', -1, !!C.shiftRange(S.from, S.to, -1, DATA.first, DATA.last), '조회 기간') + '<button type="button" class="mper" data-act="mper" aria-expanded="' + !!S.mper + '"><b class="num">' + (nd === 1 ? dot(S.from) : S.from.slice(0, 4) === S.to.slice(0, 4) ? dot(S.from) + ' ~ ' + mdot(S.to) : dot(S.from).slice(2) + ' ~ ' + dot(S.to).slice(2)) + '</b><small>' + n0(nd) + '일' + (cr ? ', 비교 켜짐' : '') + '</small><i aria-hidden="true">' + (S.mper ? '▴' : '▾') + '</i></button>' + arrow('pshift', 1, S.to < DATA.last && !!C.shiftRange(S.from, S.to, 1, DATA.first, DATA.last), '조회 기간') + '</div>';
     h += '<div class="period-row"><b>조회 기간</b>' + arrow('pshift', -1, !!C.shiftRange(S.from, S.to, -1, DATA.first, DATA.last), '조회 기간');
     h += '<label>시작<input type="date" data-act="from" value="' + S.from + '" min="' + DATA.first + '" max="' + DATA.last + '"></label>';
     h += '<label>끝<input type="date" data-act="to" value="' + S.to + '" min="' + DATA.first + '" max="' + DATA.last + '"></label>' + arrow('pshift', 1, S.to < DATA.last && !!C.shiftRange(S.from, S.to, 1, DATA.first, DATA.last), '조회 기간');
@@ -113,7 +121,7 @@
   function chartSvg(cur, prev, hl, opt) {
     opt = opt || {};
     var lineName = opt.line || '실매출', barName = opt.bar || '광고비', unit = opt.unit || '원';
-    var W = 760, H = 250, L = 52, R = 48, T = 12, B = 30, pw = W - L - R, ph = H - T - B, n = cur.length;
+    var mb = isMob(), W = mb ? 330 : 760, H = mb ? 220 : 250, L = mb ? 54 : 52, R = mb ? 38 : 48, T = 12, B = 30, pw = W - L - R, ph = H - T - B, n = cur.length;
     if (!n) return '';
     var maxS = 0, maxA = 0;
     cur.forEach(function (o) { if (o.sales > maxS) maxS = o.sales; if (o.ad > maxA) maxA = o.ad; });
@@ -144,7 +152,7 @@
     function path(arr) { return arr.map(function (o, i) { return (i ? 'L' : 'M') + x(i).toFixed(1) + ' ' + yS(o.sales).toFixed(1); }).join(' '); }
     if (prev && prev.length) s += '<path d="' + path(prev.slice(0, n)) + '" fill="none" stroke="var(--prev)" stroke-width="2" stroke-dasharray="6 6"></path>';
     s += '<path d="' + path(cur) + '" fill="none" stroke="var(--accent)" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"></path>';
-    var every = Math.max(1, Math.ceil(n / 8));
+    var every = Math.max(1, Math.ceil(n / (mb ? 5 : 8)));
     cur.forEach(function (o, i) {
       s += '<circle cx="' + x(i).toFixed(1) + '" cy="' + yS(o.sales).toFixed(1) + '" r="' + (n <= 45 ? 3 : 1.5) + '" fill="var(--accent)"></circle>';
       if (i % every === 0) s += '<text x="' + x(i).toFixed(1) + '" y="' + (H - 8) + '" text-anchor="middle">' + esc(o.label) + '</text>';
@@ -1376,14 +1384,14 @@
     return h;
   }
   function multiLine(ps, items) {
-    var W = 960, H = 260, L = 64, R = 16, T = 14, B = 30, n = ps.labels.length, max = 1, min = 0;
+    var mb = isMob(), W = mb ? 330 : 960, H = mb ? 200 : 260, L = mb ? 58 : 64, R = 16, T = 14, B = 30, n = ps.labels.length, max = 1, min = 0;
     items.forEach(function (it) { ps.series[it.id].forEach(function (v) { if (v > max) max = v; if (v < min) min = v; }); });
     function x(i) { return L + (W - L - R) * (n === 1 ? 0.5 : i / (n - 1)); }
     function y(v) { return T + (H - T - B) * (1 - (v - min) / (max - min)); }
     function lab(k) { return ps.unit === 'day' ? k.slice(5, 7) + '.' + k.slice(8, 10) : k.slice(2, 4) + '.' + k.slice(5, 7); }
     var g = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + esc(ps.aria || '고른 상품의 순매출 추이') + '" class="mline">';
     [min, (min + max) / 2, max].forEach(function (v) { g += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y(v) + '" y2="' + y(v) + '" class="grid"/><text x="' + (L - 8) + '" y="' + (y(v) + 4) + '" text-anchor="end" class="ax">' + (ps.fmt || n0)(v) + '</text>'; });
-    var step = Math.max(1, Math.ceil(n / 8)), i;
+    var step = Math.max(1, Math.ceil(n / (mb ? 5 : 8))), i;
     for (i = 0; i < n; i += step) g += '<text x="' + x(i) + '" y="' + (H - 8) + '" text-anchor="middle" class="ax">' + lab(ps.labels[i]) + '</text>';
     items.forEach(function (it, k) {
       var pts = ps.series[it.id].map(function (v, j) { return x(j).toFixed(1) + ',' + y(v).toFixed(1); }).join(' ');
@@ -2265,7 +2273,7 @@
   }
   // 영업이익 추이: 채널별로 쌓은 막대 (흑자는 0 위로, 적자는 0 아래로), 검은 가로선 = 그 기간 합계
   function pfChart(T, asm) {
-    var W = 760, H = 250, L = 56, R = 16, Tp = 14, B = 30, pw = W - L - R, ph = H - Tp - B, n = T.length;
+    var mb = isMob(), W = mb ? 330 : 760, H = mb ? 220 : 250, L = mb ? 48 : 56, R = mb ? 10 : 16, Tp = 14, B = 30, pw = W - L - R, ph = H - Tp - B, n = T.length;
     if (!n) return '';
     var mx = 0, mn = 0;
     T.forEach(function (o) {
@@ -2277,7 +2285,7 @@
     function y(v) { return Tp + (mx - v) / (mx - mn) * ph; }
     var step = pw / n, bw = Math.max(3, Math.min(34, step * 0.6)), s = '<svg class="chart" role="img" aria-label="채널별 영업이익 추이 막대 차트" viewBox="0 0 ' + W + ' ' + H + '">';
     [mx, (mx + mn) / 2, mn].forEach(function (v) { s += '<text x="' + (L - 6) + '" y="' + (y(v) + 4) + '" text-anchor="end">' + shortWon(v) + '</text>'; });
-    var every = Math.max(1, Math.ceil(n / 8));
+    var every = Math.max(1, Math.ceil(n / (mb ? 5 : 8)));
     T.forEach(function (o, i) {
       var cx = L + step * (i + 0.5), up = 0, dn = 0;
       PF_CH.forEach(function (c) {
@@ -3696,7 +3704,7 @@
     var cur = VIEWS.filter(function (v) { return v.id === S.view; })[0] || VIEWS[0];
     var hl = C.health(DATA, today());
     var ok = (hl.mismatch === 0 || hl.mismatch === null) && (hl.unmapped === 0 || hl.unmapped === null);
-    var h = '<div class="app"><nav class="side" aria-label="주 메뉴"><button type="button" class="brand" data-act="view" data-key="home" aria-label="홈으로 가기"><b>톰토미</b><span>마케팅 대시보드 v6</span></button>';
+    var h = '<div class="app' + (S.mmore ? ' mmore' : '') + '"><nav class="side" id="side" aria-label="주 메뉴"><button type="button" class="brand" data-act="view" data-key="home" aria-label="홈으로 가기"><b>톰토미</b><span>마케팅 대시보드 v6</span></button>';
     h += '<div class="nav"><span class="nav-h">보기</span>';
     function navBtn(v) {
       if (S.edit) { var hid = (LY.data.menu.hidden || []).indexOf(v.id) >= 0; return '<div class="ednav' + (hid ? ' off' : '') + '"><span>' + v.label + '</span><button type="button" data-act="mnup" data-key="' + v.id + '" aria-label="' + v.label + ' 위로">▲</button><button type="button" data-act="mndown" data-key="' + v.id + '" aria-label="' + v.label + ' 아래로">▼</button><button type="button" data-act="mnhide" data-key="' + v.id + '">' + (hid ? '보이기' : '숨기기') + '</button></div>'; }
@@ -3715,7 +3723,10 @@
     if (S.edit) h += '<div class="edbanner" role="status"><b>화면 편집 중</b><span>카드 위 ▲ ▼로 순서를 바꾸고 [숨기기]로 감춰요. 표는 [칸 고르기]로 칸을 끌 수 있어요. 왼쪽 메뉴도 같은 방법으로 바꿀 수 있어요. 바뀐 내용은 바로 저장돼요 (엑셀 받기는 늘 전부 나와요).</span><span class="edst">' + esc(LY.msg) + '</span><button type="button" class="chip" data-act="edreset">이 화면 처음 상태로</button><button type="button" class="btn" data-act="edit">완료</button></div>';
     if (cur.id !== 'data' && cur.id !== 'promo' && cur.id !== 'itemadmin' && cur.id !== 'feedback' && cur.id !== 'supply' && cur.id !== 'settings' && cur.id !== 'othersale') h += periodBar(); // 데이터 관리, 프로모션은 위의 조회 기간과 상관없음
     h += '<div id="vbody">' + viewHtml(cur) + '</div>';
-    h += '</main></div>' + (FB.open ? fbModalHtml() : '');
+    h += '</main></div>';
+    var vis = navList('view', cur.id).map(function (v) { return v.id; }), mb = MBAR.filter(function (m) { return vis.indexOf(m[0]) >= 0; }), inBar = mb.some(function (m) { return m[0] === cur.id; });
+    h += '<nav class="mbar" aria-label="빠른 메뉴">' + mb.map(function (m) { return '<button type="button" data-act="view" data-key="' + m[0] + '"' + (m[0] === cur.id && !S.mmore ? ' aria-current="page"' : '') + '><i aria-hidden="true">' + m[2] + '</i>' + m[1] + '</button>'; }).join('') + '<button type="button" data-act="mmore" aria-expanded="' + !!S.mmore + '" aria-controls="side"' + (S.mmore || !inBar ? ' class="on"' : '') + '><i aria-hidden="true">' + (S.mmore ? '✕' : '☰') + '</i>' + (S.mmore ? '닫기' : '더보기') + '</button></nav>';
+    h += FB.open ? fbModalHtml() : '';
     app.innerHTML = h;
     layoutApply(cur.id);
     navTrack();
@@ -3740,7 +3751,7 @@
   function onPop(ev) {
     var o = ev.state && ev.state.tt6; if (!o || !VIEWS.some(function (v) { return v.id === o.view; })) return;
     NAV_F.forEach(function (k) { if (o[k] !== undefined) S[k] = o[k]; });
-    S.open = ''; S.page = 0; S.tpage = 0; S.apage = 0; clampDates();
+    S.open = ''; S.page = 0; S.tpage = 0; S.apage = 0; S.mmore = false; clampDates();
     if (S.view === 'slack' && !SL.onlineLoading) SL.online = null; // 메뉴로 들어올 때와 같게 시트를 새로 읽는다
     ['tip', 'ipop'].forEach(function (id) { var t = document.getElementById(id); if (t) t.hidden = true; });
     save(); NAV.pop = true; try { render(); } finally { NAV.pop = false; }
@@ -3793,7 +3804,7 @@
     if (act === 'spplansave') { if (SP.plan && SP.plan.recs.length) spWrite(SP.plan.recs, '엑셀에서 ' + SP.plan.add + '개 추가, ' + SP.plan.change + '개 고쳤습니다.'); return; }
     if (act === 'logout') { root.TTAuth.signOut().then(function () { location.reload(); }); return; }
     if (isViewer() && VIEWER_BLOCK[act]) return;
-    if (act === 'fbopen') { FB.open = true; FB.err = ''; render(); var t = document.getElementById('fbtext'); if (t) t.focus(); return; }
+    if (act === 'fbopen') { FB.open = true; S.mmore = false; FB.err = ''; render(); var t = document.getElementById('fbtext'); if (t) t.focus(); return; }
     if (act === 'fbclose') { var tx = document.getElementById('fbtext'); if (tx) FB.text = tx.value; FB.open = false; FB.err = ''; render(); return; }
     if (act === 'fbkind') { var tk = document.getElementById('fbtext'); if (tk) FB.text = tk.value; FB.kind = key === 'idea' ? 'idea' : 'bug'; render(); return; }
     if (act === 'fbimgdel') { var ti = document.getElementById('fbtext'); if (ti) FB.text = ti.value; FB.img = ''; render(); return; }
@@ -3874,7 +3885,10 @@
     if (act === 'costsave') { saveCost(); return; }
     if (act === 'costcancel') { S.draft = null; S.costMsg = ''; render(); return; }
     if (act === 'pch' || act === 'pmode') { if (act === 'pch') S.pch = key; else S.pmode = key; S.open = ''; S.page = 0; save(); render(); return; }
-    if (act === 'view') S.open = '';
+    if (act === 'mmore') { S.mmore = !S.mmore; render(); var sd = document.getElementById('side'); if (sd) sd.scrollTop = 0; return; }
+    if (act === 'mper') { S.mper = !S.mper; render(); return; }
+    if (act === 'preset') S.mper = false;
+    if (act === 'view') { S.open = ''; S.mmore = false; S.mper = false; if (isMob()) setTimeout(function () { window.scrollTo(0, 0); }, 0); }
     if (act !== 'csv' && act !== 'adcsv') { S.page = 0; S.tpage = 0; S.apage = 0; } // 기간, 메뉴, 채널이 바뀌면 첫 쪽으로
     if (act === 'view' && key === 'slack' && !SL.onlineLoading) SL.online = null; // 슬랙 리포트에 들어올 때마다 시트를 새로 읽는다 (시트를 고친 뒤 새로고침 없이도 반영)
     if (act === 'view') S.view = key;
@@ -4045,6 +4059,7 @@
     document.addEventListener('click', onClick);
     try { history.scrollRestoration = 'manual'; } catch (e) { /* 무시 */ }
     window.addEventListener('popstate', onPop);
+    if (MQ.addEventListener) MQ.addEventListener('change', function () { S.mmore = false; render(); }); // 폰을 돌리거나 창 폭이 바뀌면 그래프를 다시 그린다
     layoutWatch();
     document.addEventListener('change', onChange);
     document.addEventListener('input', onSearch);
