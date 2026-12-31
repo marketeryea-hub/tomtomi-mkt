@@ -1830,6 +1830,35 @@
     });
     return { files: list, rows: rows, st: st, blocked: blocked };
   }
+  /* 올린 데이터 한 파일로 받기 (2026-12-31 예영). 시트 구성과 대조는 rawexport.js */
+  var RX = { key: 'thisYear', from: '', to: '', busy: false, msg: '' };
+  function rxRange() {
+    if (RX.key === 'prevYear') { var py = +DATA.last.slice(0, 4) - 1; return { from: py + '-01-01', to: py + '-12-31' }; }
+    if (RX.key && RX.key !== 'all') { var r = C.preset(RX.key, DATA.last, DATA.first); if (r) return { from: r.from, to: r.to }; }
+    if (RX.key === 'all') { // 매출보다 먼저 시작한 기록도 빠지지 않게 모든 종류에서 가장 이른 날부터
+      var f = DATA.first, t = DATA.last; Object.keys(RAW).forEach(function (k) { if (!Array.isArray(RAW[k])) return; RAW[k].forEach(function (e) { var d = e && C.normDate(e.d); if (d && /^20\d\d-/.test(d)) { if (d < f) f = d; if (d > t) t = d; } }); });
+      return { from: f, to: t };
+    }
+    return { from: RX.from, to: RX.to };
+  }
+  function rawExportCardHtml() {
+    var r = rxRange(), ps = [['thisMonth', '이번 달'], ['lastMonth', '지난달'], ['thisYear', '올해'], ['prevYear', '작년'], ['all', '전체 기간']];
+    var h = '<section class="card" aria-label="올린 데이터 엑셀"><div class="card-h"><h2>올린 데이터 엑셀로 받기</h2><span class="hint">종류별 시트, 파일 하나</span></div><div class="rxrow">';
+    ps.forEach(function (p) { h += '<button type="button" class="chip" data-act="rxp" data-key="' + p[0] + '" aria-pressed="' + (RX.key === p[0]) + '">' + p[1] + '</button>'; });
+    h += '<label>시작 <input type="date" data-act="rxfrom" value="' + r.from + '"></label><label>끝 <input type="date" data-act="rxto" value="' + r.to + '"></label>';
+    h += '<button type="button" class="chip rxgo" data-act="rxgo"' + (RX.busy ? ' disabled' : '') + '>' + (RX.busy ? '만드는 중…' : '엑셀로 받기') + '</button></div>';
+    if (RX.msg) h += '<p class="note"><b>' + esc(RX.msg) + '</b></p>';
+    return h + '<p class="note">네이버 판매, 주문조회, 유입, 검색어, 정산, SA, 메타, 애드부스트, 쿠팡애즈, 쿠팡 입고, 카카오, 기타몰, 택배. 첫 시트(안내)에 시트별 날짜 범위와 대시보드 숫자 대조 결과 포함</p></section>';
+  }
+  function rawExportGo() {
+    if (RX.busy) return; var r = rxRange(); RX.busy = true; RX.msg = ''; render();
+    loadXlsx().then(function () {
+      var B = root.TTRawExport.build(RAW, DATA, r.from, r.to), bad = B.checks.filter(function (c) { return Math.abs(c.diff) > 1; });
+      root.XLSX.writeFile(root.TTRawExport.toBook(root.XLSX, B), '톰토미_올린데이터_' + r.from + '_' + r.to + '.xlsx', { compression: true });
+      RX.msg = '받기 완료: 데이터 시트 ' + B.sheets.length + '개, 대시보드 숫자와 ' + (bad.length ? '차이 있는 항목 ' + bad.length + '개 (안내 시트 확인): ' + bad.map(function (c) { return c.name; }).join(', ') : '모두 일치') + (B.empty.length ? '. 기간에 기록 없는 시트 제외: ' + B.empty.join(', ') : '');
+    }).catch(function (e) { RX.msg = '만들지 못함: ' + (e && e.message); }).then(function () { RX.busy = false; render(); });
+  }
+
   /* 백업: 그 순간의 클라우드 전체(웹훅, 상품 이미지 포함) + 기타몰(구글 시트)을 JSON 파일 하나로 받는다.
    * ARCHIVE는 v5 백업과 같은 모양(채널별 항목 목록)이고, v6.rows에 줄(채널, 날짜, 항목 수) 색인을 함께 넣어 복원할 때 줄 경계를 그대로 되살린다.
    * 클라우드를 못 읽으면 지금 화면에 불러온 데이터로 받는다(이미지 빠짐, 화면에 알림).
@@ -1933,6 +1962,7 @@
     h += '<div class="li"><span>기타마켓 (입력 + 카카오)</span><b class="num">' + (DATA.other.length ? DATA.other.length + '건, 마지막 ' + dot(lastOf(DATA.other)) : '-') + '</b></div>';
     h += '</section>';
 
+    h += rawExportCardHtml();
     // 백업, 그 밖의 관리
     var bkd = backupDay();
     h += '<div class="row"><section class="card grow1" aria-label="백업"><div class="card-h"><h2>백업</h2></div><p class="note">그 순간의 클라우드 전체(프로모션, 가격, 원가표, 매핑표, 웹훅, 상품 이미지 포함)와 기타몰 데이터를 JSON 파일 하나로 받습니다. 파일 올리기나 매핑표를 저장하는 날은 그날 첫 저장 전에 자동으로 받습니다. 백업 파일은 공개 저장소(GitHub)에 올리지 말고 회사 드라이브 한 곳에 모아 두세요.</p><p class="note">이 브라우저에서 마지막 백업: <b>' + (bkd ? dot(bkd) + ' (' + (backupAge() === 0 ? '오늘' : backupAge() + '일 전') + ')' : '기록 없음') + '</b></p><div><button type="button" class="chip" data-act="backup"' + (RS.busy ? ' disabled' : '') + '>' + (RS.busy === '백업 받는 중…' ? '받는 중…' : '지금 백업 받기') + '</button></div></section>';
@@ -3886,6 +3916,9 @@
     if (act === 'costcancel') { S.draft = null; S.costMsg = ''; render(); return; }
     if (act === 'pch' || act === 'pmode') { if (act === 'pch') S.pch = key; else S.pmode = key; S.open = ''; S.page = 0; save(); render(); return; }
     if (act === 'mmore') { S.mmore = !S.mmore; render(); var sd = document.getElementById('side'); if (sd) sd.scrollTop = 0; return; }
+    if (act === 'rxp') { RX.key = key; RX.msg = ''; render(); return; }
+    if (act === 'rxgo') { rawExportGo(); return; }
+    if (act === 'rxfrom' || act === 'rxto') return;
     if (act === 'mper') { S.mper = !S.mper; render(); return; }
     if (act === 'preset') S.mper = false;
     if (act === 'view') { S.open = ''; S.mmore = false; S.mper = false; if (isMob()) setTimeout(function () { window.scrollTo(0, 0); }, 0); }
@@ -3999,6 +4032,7 @@
     }
     if (!v) return;
     if (act === 'costfile') { readCostFile(el.files && el.files[0]); return; }
+    if (act === 'rxfrom' || act === 'rxto') { if (!v) return; var rr = rxRange(); RX.from = act === 'rxfrom' ? v : rr.from; RX.to = act === 'rxto' ? v : rr.to; if (RX.from > RX.to) { if (act === 'rxfrom') RX.to = v; else RX.from = v; } RX.key = ''; RX.msg = ''; render(); return; }
     if (act === 'from') { S.from = v; if (S.from > S.to) S.to = S.from; S.preset = ''; }
     else if (act === 'to') { S.to = v; if (S.to < S.from) S.from = S.to; S.preset = ''; }
     else if (act === 'cmpFrom') { S.cmpFrom = v; if (S.cmpTo && S.cmpFrom > S.cmpTo) S.cmpTo = S.cmpFrom; }
